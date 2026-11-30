@@ -1,0 +1,4 @@
+numpy>=1.24
+scikit-image>=0.22
+tifffile>=2023.1
+Pillow>=10
