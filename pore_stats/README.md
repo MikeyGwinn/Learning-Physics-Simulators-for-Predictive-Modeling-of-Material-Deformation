@@ -47,3 +47,21 @@ a cross-check of pit shape and orientation, not for counts or porosity.
 ```bash
 python -m pore_stats.measure IMAGE.tif --out DIR --crop LEFT TOP WIDTH HEIGHT
 ```
+
+## `summarize.py`: shape, orientation and spacing of the SEM pits
+
+Runs `measure.py` on the crops in `s1_crops.csv` (left and right of the crack, above the notch, in the
+S1 image of SS001-SS011 except SS003, 1.74 mm2 in total) at thresholds 1.5, 2 and 2.5, and prints each
+result next to a no-pore control: the same detector on random texture. A statistic the control also
+produces says nothing about pores.
+
+```bash
+python -m pore_stats.summarize pore_stats/s1_crops.csv --root graphite_data/00_raw/small_6X6X20mm
+```
+
+| | SEM pits (thresholds 1.5-2.5) | No-pore control | Conclusion |
+|---|---|---|---|
+| Long / short axis (median) | 1.98-2.02 | 1.68-2.06 | Not measurable here; use the literature (about 2, Kane et al. 2011) |
+| Orientation strength (0 = none) | 0.05-0.09 | 0.03-0.50 | No preferred direction (consistent with isostatic pressing) |
+| Clark-Evans ratio (1 = random) | 0.72-0.88 | 1.03-1.19 | Dark features are clustered |
+| Area-weighted median radius | 2.0-2.5 um | 1.3-1.7 um | Pits are larger than texture; CT gives 3.3 um for a 2D section |
