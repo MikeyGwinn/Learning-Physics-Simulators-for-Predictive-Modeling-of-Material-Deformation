@@ -43,6 +43,35 @@ distribution is flatter than a log-normal, so an uncapped fit puts 15% of the po
 and matches the mean pore area (7.87 vs 7.82 um2), which sets the pore count at a given porosity. The
 script prints these comparisons for any cap.
 
+## `compare_generated.py`: generated samples against the ET-10 targets
+
+Generates samples from a config in memory and compares porosity, pore radii (against the CT curve
+sliced to 2D), the Clark-Evans ratio, and the two-point autocorrelation of the pore image (against
+ETU-10's CT curve, Fig. 3 right of the same paper, also digitized and kept outside the repo). For a
+material without a preferred direction the two-point correlation of any plane section equals the 3D
+one, so 2D samples compare directly with 3D CT.
+
+```bash
+python -m pore_stats.compare_generated pore_generator/examples/et10_config.json etu10_ct_pore_volume.csv etu10_ct_autocorrelation.csv
+```
+
+Five seeds of `et10_config.json`:
+
+| | Generated | ET-10 target |
+|---|---|---|
+| Porosity | 22.0% | 22% (CT), 24% (mercury) |
+| Radius percentiles 10/50/90/99 | 1.5 / 2.5 / 4.1 / 5.2 um | 1.4 / 2.6 / 3.9 / 4.9 um (KS distance 0.05) |
+| Clark-Evans ratio | 1.42 (more even than random) | 0.72-0.88 (SEM pits, clustered) |
+| Autocorrelation falls to 0.1 at | 4.2 um | 7.8 um |
+
+Sizes and porosity match; the arrangement does not. The generator places separate, non-touching
+circles, while ET-10's pores are clustered and connected (the CT paper notes the open porosity is
+highly interconnected). An experiment outside the repo that lets circles overlap and places half of
+them overlapping or touching an existing pore reproduces the CT curve (0.63 / 0.35 / 0.17 / 0.07 at
+2 / 4 / 6 / 8 um against 0.62 / 0.36 / 0.17 / 0.09). Merged circles also explain the roughly 2:1
+pore shapes reported in the literature. Supporting that in the generator needs overlapping pores in
+the meshing and in the small-pore porosity grid, so it is left for a later change.
+
 ## `measure.py`: pores visible in one SEM image
 
 Finds dark pits in a calibrated FEI SEM image and writes one CSV row per pit (position, equivalent
