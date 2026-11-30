@@ -175,6 +175,26 @@ class PoreGeneratorTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             self.assertEqual(original, (output / "sample.json").read_bytes())
 
+    def test_cli_merged_sample_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.json"
+            config.write_text(json.dumps({"size_mm": 0.1, "radius_mu": 0.9, "radius_sigma": 0.43,
+                                          "max_radius_um": 5.5, "geometric_radius_um": 3, "mesh_size_um": 1,
+                                          "target_porosity": 0.22, "merge_share": 0.7}), encoding="utf-8")
+            output = root / "sample"
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(main(["generate", "--seed", "1", "--output", str(output), "--config", str(config)]), 0)
+            sample = json.loads((output / "sample.json").read_text())
+            self.assertIn(f"forming {sample['statistics']['merged_pore_count']} merged pores", printed.getvalue())
+            with (output / "pores.csv").open(newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([row["cluster"] for row in rows], [str(p["cluster"]) for p in sample["pores"]])
+            self.assertFalse((output / "material_mesh").exists())  # no Gmsh files for overlapping pores
+            with contextlib.redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+                main(["mesh", "--sample", str(output)])
+            self.assertIn("does not support merged", error.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

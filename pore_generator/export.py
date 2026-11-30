@@ -8,10 +8,10 @@ from pathlib import Path
 def write_sample(sample, output):
     """Write a successful sample to a new directory; never overwrite existing work."""
     output = Path(output)
+    merged = sample["config"].get("merge_share", 0) > 0
     output.mkdir(parents=True, exist_ok=False)
     (output / "sample.json").write_text(json.dumps(sample, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     with (output / "pores.csv").open("w", newline="", encoding="utf-8") as stream:
-        merged = any("cluster" in p for p in sample["pores"])
         writer = csv.DictWriter(stream, fieldnames=["id", "x_mm", "y_mm", "radius_mm", "kind"] + ["cluster"] * merged)
         writer.writeheader()
         writer.writerows(sample["pores"])
@@ -24,6 +24,8 @@ def write_sample(sample, output):
             for i, value in enumerate(row):
                 writer.writerow([(i + 0.5) * cell, (j + 0.5) * cell, value, 1 - value])
     (output / "preview.svg").write_text(preview_svg(sample), encoding="utf-8")
+    if merged:
+        return  # overlapping circles cannot be written as separate Gmsh curve loops (see mesh_geometry)
     for mesh_format in ("material", "perforated"):
         mesh_dir = output / f"{mesh_format}_mesh"
         mesh_dir.mkdir()
@@ -34,6 +36,9 @@ def mesh_geometry(sample, mesh_format="material"):
     """Describe the same circles as tagged material regions or holes."""
     if mesh_format not in ("material", "perforated"):
         raise ValueError(f"Unknown mesh format: {mesh_format}")
+    if sample["config"].get("merge_share", 0) > 0:
+        raise ValueError("Gmsh meshing does not support merged (overlapping) pores yet (merge_share > 0); "
+                         "use the stiffness-map route, validation/rve/gunnar_to_moose.py")
     size = sample["config"]["size_mm"]
     spacing = sample["config"]["mesh_size_um"] * 0.001
     lines = ["// Lengths in mm; small pores remain in sample.json.",

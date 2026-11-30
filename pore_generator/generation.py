@@ -248,6 +248,17 @@ def generate(config, seed):
             small_area += pore_area
     if merging:
         explicit_area, small_area, small_fractions = merged_groups(pores, config)
+    statistics = {
+        "pore_count": len(pores),
+        "explicit_pore_count": sum(p["kind"] == "explicit" for p in pores),
+        "small_pore_count": sum(p["kind"] == "small" for p in pores),
+        "achieved_porosity": area / domain_area,
+        "explicit_porosity": explicit_area / domain_area,
+        "small_porosity": small_area / domain_area,
+        "porosity_overshoot": area / domain_area - config.target_porosity,
+    }
+    if merging:  # with merging the counts above are circles; this counts the merged pores
+        statistics["merged_pore_count"] = len({p["cluster"] for p in pores})
     return {
         "schema_version": 1,
         "generator": {"python_version": platform.python_version(),
@@ -259,13 +270,5 @@ def generate(config, seed):
         "pores": pores,
         "effective_porosity": {"cell_mm": config.effective_cell_um * 0.001,
                                "values": small_fractions if merging else effective_porosity(pores, config)},
-        "statistics": {
-            "pore_count": len(pores),
-            "explicit_pore_count": sum(p["kind"] == "explicit" for p in pores),
-            "small_pore_count": sum(p["kind"] == "small" for p in pores),
-            "achieved_porosity": area / domain_area,
-            "explicit_porosity": explicit_area / domain_area,
-            "small_porosity": small_area / domain_area,
-            "porosity_overshoot": area / domain_area - config.target_porosity,
-        },
+        "statistics": statistics,
     }
