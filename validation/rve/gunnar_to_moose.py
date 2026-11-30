@@ -10,7 +10,9 @@ Writes, in the current folder:
                        1 in matrix, modulus_factor (= 1 - f_eff) in each 50 um cell, KPORE inside explicit pores
   rve_<seed>.png       picture of the sample (compare paper Fig. 3)
   fig_pore_cdf.png     pore-radius CDF of all samples given vs the paper's log-normal (paper Fig. 2)
-Usage: python3 gunnar_to_moose.py <sample_dir> [<sample_dir> ...]
+Usage: python3 gunnar_to_moose.py [--grid-um 2.0] <sample_dir> [<sample_dir> ...]
+  --grid-um   stiffness map grid spacing in um (default 2, for rve_paper.i's 4 um mesh;
+              use 0.5 for rve_et10.i's 1 um mesh)
 """
 import sys, csv, json, math
 from pathlib import Path
@@ -26,7 +28,7 @@ def read(sample):
     cells = list(csv.DictReader((s / "effective_porosity.csv").open()))
     return meta, pores, cells
 
-def stiffness_map(meta, pores, cells):
+def stiffness_map(meta, pores, cells, grid_um=GRID_UM):
     L = meta["config"]["size_mm"] * 1000.0
     cell = meta["config"].get("effective_cell_um", 50.0)
     n = round(L / cell)
@@ -34,24 +36,31 @@ def stiffness_map(meta, pores, cells):
     for c in cells:
         i = int(float(c["x_mm"]) * 1000 // cell); j = int(float(c["y_mm"]) * 1000 // cell)
         fac[j, i] = float(c["modulus_factor"])
-    xs = np.arange(0, L + GRID_UM / 2, GRID_UM)
+    xs = np.arange(0, L + grid_um / 2, grid_um)
     X, Y = np.meshgrid(xs, xs)
     E = fac[np.minimum((Y // cell).astype(int), n - 1), np.minimum((X // cell).astype(int), n - 1)]
     for p in pores:
         if p["kind"] != "explicit": continue
         x, y, r = (float(p[k]) * 1000 for k in ("x_mm", "y_mm", "radius_mm"))
-        E[(X - x) ** 2 + (Y - y) ** 2 <= r * r] = KPORE
+        # only the grid points in the pore's bounding box can be inside it
+        i0, i1 = max(int((x - r) // grid_um), 0), min(int((x + r) // grid_um) + 2, len(xs))
+        j0, j1 = max(int((y - r) // grid_um), 0), min(int((y + r) // grid_um) + 2, len(xs))
+        box = E[j0:j1, i0:i1]
+        box[(X[j0:j1, i0:i1] - x) ** 2 + (Y[j0:j1, i0:i1] - y) ** 2 <= r * r] = KPORE
     return xs, E
 
 if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     from math import erf
-    samples = sys.argv[1:] or sys.exit(__doc__)
+    args, grid = sys.argv[1:], GRID_UM
+    if "--grid-um" in args:
+        k = args.index("--grid-um"); grid = float(args[k + 1]); del args[k:k + 2]
+    samples = args or sys.exit(__doc__)
     allr = []
     for sdir in samples:
         meta, pores, cells = read(sdir)
         seed = meta["seed"]; st = meta["statistics"]
-        xs, E = stiffness_map(meta, pores, cells)
+        xs, E = stiffness_map(meta, pores, cells, grid)
         with open(f"efactor_{seed}.txt", "w") as fo:
             fo.write("AXIS X\n" + " ".join(f"{v:g}" for v in xs) + "\nAXIS Y\n" + " ".join(f"{v:g}" for v in xs) + "\nDATA\n")
             for row in E: fo.write(" ".join(f"{v:.5g}" for v in row) + "\n")

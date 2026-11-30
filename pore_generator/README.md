@@ -112,6 +112,13 @@ For each sample it writes `efactor_<seed>.txt` (E/E0 on a 2 μm grid: 1 in matri
 zero-padded: `seed-000007/` gives `efactor_7.txt`, which `rve_paper.i` loads with
 `seed = 7`.
 
+For ET-10 samples (`et10_config.json`, dataset-v2) use a grid of half the 1 μm
+mesh and the ET-10 input, `validation/rve/rve_et10.i`:
+
+```bash
+python ../../../../validation/rve/gunnar_to_moose.py --grid-um 0.5 ../seed-*
+```
+
 ## Batch meshing
 
 ```bash

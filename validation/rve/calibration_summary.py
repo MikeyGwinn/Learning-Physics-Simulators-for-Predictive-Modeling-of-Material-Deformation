@@ -1,0 +1,91 @@
+"""Summarize the ET-10 calibration runs made by scripts/et10_calibration.sh and suggest round-2 values.
+
+For every run folder (named E*, F*, M*, S*) it reads rve_et10.i (parameters) and rve_et10_out.csv
+(postprocessors every step; stress in MPa, strain = top displacement / Lrve) and prints:
+  - whether the run reached its final strain;
+  - the RVE modulus: slope of stress vs strain through the origin over the steps before damage starts
+    (max_c < 0.01, strain <= 2e-4), in GPa;
+  - the peak stress (MPa) and the strain at the peak.
+Then:
+  - E runs: the solid modulus E that would give the target RVE modulus (default ET-10's 10.8 GPa);
+    the elastic response is linear in E, so one scale factor does it.
+  - F runs with --strength-target: the gc that would give that peak stress, using peak ~ sqrt(gc)
+    at fixed ell and E (to be confirmed with one run).
+  - M0 and S0: peak stress difference from F0 and from the F mean (requirements: under 5%).
+Usage: python3 calibration_summary.py RUNS_DIR [--modulus-target-gpa 10.8] [--strength-target-mpa X]
+"""
+import argparse
+import csv
+import re
+from pathlib import Path
+
+import numpy as np
+
+
+def parameters(path):
+    """Top-level 'name = value' lines of a MOOSE input, as floats where possible."""
+    values = {}
+    for line in Path(path).read_text().splitlines():
+        m = re.match(r"^(\w+)\s*=\s*([^\s#]+)", line)
+        if m:
+            try:
+                values[m.group(1)] = float(m.group(2))
+            except ValueError:
+                pass
+    return values
+
+
+def summarize_run(folder):
+    p = parameters(folder / "rve_et10.i")
+    rows = list(csv.DictReader(open(folder / "rve_et10_out.csv")))
+    strain = np.array([float(r["strain"]) for r in rows])
+    stress = np.array([float(r["stress"]) for r in rows])
+    damage = np.array([float(r["max_c"]) for r in rows])
+    elastic = (strain > 0) & (strain <= 2e-4) & (damage < 0.01)
+    modulus = (strain[elastic] @ stress[elastic]) / (strain[elastic] @ strain[elastic]) / 1000 if elastic.any() else np.nan
+    peak = int(np.argmax(stress))
+    target = p["u_end"] / p["Lrve"]
+    return {"name": folder.name, "params": p, "done": strain[-1] >= target * (1 - 1e-6),
+            "final_strain": strain[-1], "modulus_gpa": modulus, "peak_mpa": stress[peak], "peak_strain": strain[peak]}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Summarize ET-10 calibration runs.")
+    parser.add_argument("runs")
+    parser.add_argument("--modulus-target-gpa", type=float, default=10.8, help="ET-10 bulk Young's modulus")
+    parser.add_argument("--strength-target-mpa", type=float, help="ET-10 strength target for the RVE peak stress")
+    args = parser.parse_args(argv)
+    runs = {}
+    for folder in sorted(Path(args.runs).iterdir()):
+        if folder.is_dir() and folder.name[:1] in "EFMS" and (folder / "rve_et10_out.csv").exists():
+            runs[folder.name] = r = summarize_run(folder)
+            p = r["params"]
+            print(f"{r['name']:4s} seed {p['seed']:.0f} h {p['h']:g} Lrve {p['Lrve']:g} E {p['E']:g} gc {p['gc']:g} "
+                  f"ell {p['ell']:g} | {'done' if r['done'] else 'NOT DONE'} (strain {r['final_strain']:.5f}) | "
+                  f"modulus {r['modulus_gpa']:.2f} GPa | peak {r['peak_mpa']:.2f} MPa at strain {r['peak_strain']:.5f}")
+    if not runs:
+        print(f"no finished runs with rve_et10_out.csv in {args.runs}")
+        return
+    elastic = [r for n, r in runs.items() if n.startswith("E") and np.isfinite(r["modulus_gpa"])]
+    if elastic:
+        mean = np.mean([r["modulus_gpa"] for r in elastic])
+        E = elastic[0]["params"]["E"]
+        print(f"\nRVE modulus {mean:.2f} GPa (mean of {len(elastic)}); for {args.modulus_target_gpa} GPa "
+              f"set E = {E * args.modulus_target_gpa / mean:.0f} MPa (now {E:g})")
+    fracture = [r for n, r in runs.items() if n.startswith("F")]
+    if fracture:
+        peaks = [r["peak_mpa"] for r in fracture]
+        print(f"F peak stress {np.mean(peaks):.2f} MPa (range {min(peaks):.2f}-{max(peaks):.2f}, {len(peaks)} runs)")
+        if args.strength_target_mpa:
+            gc = fracture[0]["params"]["gc"]
+            print(f"for a {args.strength_target_mpa} MPa peak set gc = "
+                  f"{gc * (args.strength_target_mpa / np.mean(peaks)) ** 2:.3g} MPa*um (now {gc:g}); confirm with one run")
+        for name, label in (("M0", "mesh h = 0.5 um"), ("S0", "0.5 mm square")):
+            if name in runs and "F0" in runs:
+                d0 = runs[name]["peak_mpa"] / runs["F0"]["peak_mpa"] - 1
+                dm = runs[name]["peak_mpa"] / np.mean(peaks) - 1
+                print(f"{name} ({label}): peak {d0:+.1%} vs F0, {dm:+.1%} vs F mean (criterion: within 5%)")
+
+
+if __name__ == "__main__":
+    main()

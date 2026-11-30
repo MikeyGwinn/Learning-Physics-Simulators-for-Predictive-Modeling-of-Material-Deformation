@@ -15,6 +15,9 @@ Everything runs on the OSU HPC through INL's MOOSE container (`scripts/moose_con
 | `sent/compare_sent.py` | Mesh study (Check 2): peak stress vs h/l for several runs, extrapolated to h -> 0 |
 | `rve/rve_paper.i` | H-451 graphite RVE (paper Sec. 3-4.1, Figs. 3-5, Table 2): 1 x 1 mm, porosity 0.20, pores as very low stiffness regions |
 | `rve/gunnar_to_moose.py` | Turns a sample from the team's pore generator (`pore_generator/`, PR #24) into the stiffness map the RVE input reads. Does not modify the generator's outputs |
+| `rve/rve_et10.i` | ET-10 RVE for the dataset-v2 pore layouts: 250 um square, 1 um mesh, ET-10 starting values for calibration, snapshots with displacements every 0.01 um for the trajectory exporter (see "ET-10 calibration") |
+| `rve/calibration_summary.py` | Reads the calibration runs, prints RVE modulus, peak stress and mesh/size checks, and suggests round-2 values of E and g_c |
+| `../scripts/et10_calibration.sh` | Sets up and submits the round-1 calibration jobs on the HPC (`--dry-run` to preview) |
 | `rve/viz_rve.py` | Stress-strain vs the paper's Fig. 4, damage maps with pores (Fig. 5), GIF |
 | `exo_anim.py` | Animation of any run from its Exodus file, every saved step; options for pores, mirrored half models, magnified deformation, zoom with mesh edges, dark mode |
 | `paper_digitized/` | Curves digitized from the accepted manuscript (Fig. 1b, Fig. 4), used as comparison targets |
@@ -33,6 +36,36 @@ sbatch -p share,dgx2 -c 16 -t 12:00:00 scripts/moose_container.sbatch $PWD/rve_p
 python3 viz_rve.py rve_paper 1
 python3 ../exo_anim.py rve_paper_out.e --pores --curve rve_paper_out.csv --paper rve --warp 20 --dark
 ```
+
+## ET-10 calibration (`rve/rve_et10.i`)
+
+`rve_paper.i` stays the validated replication of the paper (H-451). `rve_et10.i` is the same model for
+the ET-10 pore layouts of dataset-v2 (`docs/et10-pore-statistics.md`), whose pores are about 8 times
+smaller. Changes from `rve_paper.i`, all physical choices to be confirmed by the calibration:
+
+| Setting | `rve_paper.i` | `rve_et10.i` | Reason |
+|---|---|---|---|
+| Square, mesh | 1000 um, h 4 um | 250 um, h 1 um | Same 62,500 elements; pores of 3 um and up resolved as holes |
+| l | 10 um | 2.5 um | ET-10 pores (median radius 2.5 um) are smaller than 10 um; keeps h/2l = 0.2, the same mesh bias as the validated runs |
+| g_c | 10.68 MPa um | 2.67 MPa um (calibrate) | Scaled with l, which keeps the AT2 strength of the solid, ~ sqrt(E g_c / l) |
+| E | 7600 MPa | 18500 MPa (calibrate) | Solid modulus for an RVE modulus of ET-10's 10.8 GPa, using our H-451 ratio 4.43/7.6 |
+| Loading | 4 um, at most 0.02 um per step | 1 um, at most 0.005 um per step | Same strain (0.004) and strain per step |
+| Snapshots | `c` every 10 steps | `c disp_x disp_y` every 0.01 um (100 frames) | Equally spaced positions for `trajectory_export/` |
+| Stiffness map | 2 um grid | 0.5 um grid: `gunnar_to_moose.py --grid-um 0.5` | Half an element |
+
+Round 1 (`scripts/et10_calibration.sh`, 8 jobs): E0-E2 elastic runs to strain 2e-4 (seeds 0-2), F0-F2 full
+runs (seeds 0-2), M0 with h = 0.5 um and S0 on a 0.5 mm square (mesh and size checks, seed 0). On the HPC:
+
+```bash
+combined-opt -i rve_et10.i --check-input                          # inside the container, in a folder with efactor_0.txt
+bash scripts/et10_calibration.sh DATASET_V2 SIZE_CHECK RUNS --dry-run
+bash scripts/et10_calibration.sh DATASET_V2 SIZE_CHECK RUNS
+python3 validation/rve/calibration_summary.py RUNS --strength-target-mpa X
+```
+
+Round 2: set E from the E runs (the elastic response is linear in E) and g_c from the F runs against an
+ET-10 strength target (peak ~ sqrt(g_c)), confirm with one run, and check that M0 and S0 are within 5% of
+the F runs before running the dataset.
 
 ## Model: paper vs this input
 
