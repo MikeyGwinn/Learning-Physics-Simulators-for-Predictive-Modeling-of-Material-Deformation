@@ -16,6 +16,7 @@ class Config:
     radius_mu: float = 2.941
     radius_sigma: float = 0.703
     min_radius_um: float = 1.0
+    max_radius_um: float = 1000.0  # upper cutoff; 1 mm is no cap for the paper's distribution
     geometric_radius_um: float = 20.0
     target_porosity: float = 0.20
     clearance_um: float = 0.0
@@ -37,6 +38,8 @@ class Config:
             raise ValueError("target_porosity must be in [0, 1)")
         if self.clearance_um < 0:
             raise ValueError("clearance_um must be nonnegative")
+        if self.max_radius_um < self.min_radius_um:
+            raise ValueError("max_radius_um must be >= min_radius_um")
         if self.geometric_radius_um < self.min_radius_um:
             raise ValueError("geometric_radius_um must be >= min_radius_um")
         if 2 * (self.min_radius_um + self.clearance_um) * 0.001 >= self.size_mm:
@@ -44,7 +47,7 @@ class Config:
 
 
 def sample_radius_mm(rng, config):
-    """Draw ln(radius / micrometer) ~ N(mu, sigma²), truncated below the minimum."""
+    """Draw ln(radius / micrometer) ~ N(mu, sigma²), truncated to [minimum, maximum]."""
     for _ in range(MAX_ATTEMPTS):
         try:
             radius_um = rng.lognormvariate(config.radius_mu, config.radius_sigma)
@@ -52,9 +55,9 @@ def sample_radius_mm(rng, config):
             raise ValueError("Sampled radius overflowed; check distribution parameters") from exc
         if not math.isfinite(radius_um):
             raise ValueError("Sampled radius is not finite; check distribution parameters")
-        if radius_um >= config.min_radius_um:
+        if config.min_radius_um <= radius_um <= config.max_radius_um:
             return radius_um * 0.001
-    raise ValueError("Could not sample a radius above the minimum after 10000 draws")
+    raise ValueError("Could not sample a radius between the minimum and maximum after 10000 draws")
 
 
 def circle_rectangle_area(x, y, r, x0, x1, y0, y1):

@@ -32,6 +32,9 @@ class Et10ReferenceTests(unittest.TestCase):
         mu, sigma = fit_truncated_lognormal(radii[radii >= 2.0], 2.0)  # cut off part of the curve
         self.assertAlmostEqual(mu, 1.0, delta=0.02)
         self.assertAlmostEqual(sigma, 0.4, delta=0.02)
+        mu, sigma = fit_truncated_lognormal(radii, 2.0, 4.0)            # cut off both ends
+        self.assertAlmostEqual(mu, 1.0, delta=0.03)
+        self.assertAlmostEqual(sigma, 0.4, delta=0.03)
 
 
 if __name__ == "__main__":

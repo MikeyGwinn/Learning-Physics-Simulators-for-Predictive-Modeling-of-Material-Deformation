@@ -60,6 +60,14 @@ class PoreGeneratorTests(unittest.TestCase):
         self.assertAlmostEqual(statistics.mean(logs), expected_mean, delta=0.03)
         self.assertGreater(statistics.stdev(logs), 0.2)
 
+    def test_maximum_radius_cap(self):
+        config = Config(max_radius_um=30)
+        rng = random.Random(10)
+        radii = [sample_radius_mm(rng, config) * 1000 for _ in range(5000)]
+        self.assertLessEqual(max(radii), 30)
+        self.assertGreater(max(radii), 29)   # the cap trims the tail, it does not shift it
+        self.assertGreaterEqual(min(radii), config.min_radius_um)
+
     def test_circle_rectangle_area(self):
         r = 0.01
         full = math.pi * r ** 2
@@ -84,7 +92,7 @@ class PoreGeneratorTests(unittest.TestCase):
         for values in ({"size_mm": 0}, {"radius_mu": math.nan}, {"radius_sigma": -1},
                        {"clearance_um": -1}, {"target_porosity": 1}, {"mesh_size_um": 0},
                        {"min_radius_um": 21}, {"size_mm": 0.001}, {"size_mm": True},
-                       {"effective_cell_um": 0}, {"effective_cell_um": 30}):
+                       {"effective_cell_um": 0}, {"effective_cell_um": 30}, {"max_radius_um": 0.5}):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 Config(**values)
 
@@ -97,7 +105,7 @@ class PoreGeneratorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "could not place.*10000"):
                 generate(Config(), 42)
         with patch("pore_generator.generation.random.Random.lognormvariate", return_value=0.5):
-            with self.assertRaisesRegex(ValueError, "minimum after 10000"):
+            with self.assertRaisesRegex(ValueError, "between the minimum and maximum after 10000"):
                 generate(Config(), 42)
         self.assertEqual(generate(replace(Config(), target_porosity=0), 42)["pores"], [])
 

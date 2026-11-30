@@ -31,12 +31,17 @@ python -m pore_stats.et10_reference etu10_ct_pore_volume.csv
 The curve was digitized from the paper's figure and is kept outside the repo. With CT pores of
 2.5 um diameter and up and section radii of 1 um and up:
 
-| | radius_mu | radius_sigma | median radius | 90th percentile |
-|---|---|---|---|---|
-| ET-10 (this script) | 0.885 | 0.396 | 2.4 um | 3.9 um |
-| Paper's H-451 (current default) | 2.941 | 0.703 | 18.9 um | |
+| | radius_mu | radius_sigma | max radius | median radius | 90th percentile |
+|---|---|---|---|---|---|
+| ET-10, `--max-radius 5.5` (used in `et10_config.json`) | 0.908 | 0.433 | 5.5 um | 2.5 um | 4.1 um |
+| ET-10, no cap | 0.885 | 0.396 | none | 2.4 um | 4.0 um |
+| Paper's H-451 (generator default) | 2.941 | 0.703 | none | 18.9 um | |
 
-The fit moves by less than 0.03 when the smallest trusted CT diameter changes from 2 to 3 um.
+The fit moves by less than 0.03 when the smallest trusted CT diameter changes from 2 to 3 um. The sliced
+distribution is flatter than a log-normal, so an uncapped fit puts 15% of the pore area in pores of
+5 um and up where the data has 4%. Capping at 5.5 um (0.4% of the data lies above it) brings that to 7%
+and matches the mean pore area (7.87 vs 7.82 um2), which sets the pore count at a given porosity. The
+script prints these comparisons for any cap.
 
 ## `measure.py`: pores visible in one SEM image
 

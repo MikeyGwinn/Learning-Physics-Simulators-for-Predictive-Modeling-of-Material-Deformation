@@ -46,6 +46,15 @@ python -m pore_generator generate --help
 Individual flags override JSON values, which override the defaults. Flags use
 hyphens, for example `--target-porosity 0.15`.
 
+`examples/et10_config.json` sets the pores for ET-10 graphite instead of the paper's H-451:
+radii from ETU-10 X-ray CT converted to a 2D section (`pore_stats/README.md`), capped at 5.5 um,
+and 22% porosity. ET-10 pores are about 8 times smaller (median radius 2.5 um), so the config
+also proposes a 0.25 mm square with 1 um mesh and holes for pores of 3 um and up (about 60% of
+the pore area). The element count stays that of a 1 mm square at 4 um. Running it in MOOSE needs
+matching changes to the simulation input (domain size, mesh, phase-field length) and a finer
+stiffness-map grid in `validation/rve/gunnar_to_moose.py`; these are open questions for the
+simulation team, not settled values.
+
 ## Batch generation
 
 ```bash
@@ -105,6 +114,7 @@ and retains existing outputs and CSV rows.
 | `radius_mu` | 2.941 | Mean of the natural logarithm of radius in micrometers |
 | `radius_sigma` | 0.703 | Standard deviation of that logarithm |
 | `min_radius_um` | 1.0 | Lower radius cutoff; smaller draws are resampled |
+| `max_radius_um` | 1000.0 | Upper radius cutoff; larger draws are resampled (the default is no cap in practice) |
 | `geometric_radius_um` | 20.0 | Minimum radius represented geometrically |
 | `target_porosity` | 0.20 | Target area fraction, including small pores |
 | `clearance_um` | 0.0 | Minimum pore-to-pore and pore-to-boundary gap |
