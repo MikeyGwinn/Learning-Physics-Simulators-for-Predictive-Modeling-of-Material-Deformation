@@ -8,5 +8,6 @@
   "target_porosity": 0.22,
   "clearance_um": 1.0,
   "mesh_size_um": 1.0,
-  "effective_cell_um": 50.0
+  "effective_cell_um": 50.0,
+  "merge_share": 0.7
 }

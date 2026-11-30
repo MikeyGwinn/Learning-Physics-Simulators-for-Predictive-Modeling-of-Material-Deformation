@@ -55,22 +55,40 @@ one, so 2D samples compare directly with 3D CT.
 python -m pore_stats.compare_generated pore_generator/examples/et10_config.json etu10_ct_pore_volume.csv etu10_ct_autocorrelation.csv
 ```
 
-Five seeds of `et10_config.json`:
+With separate circles (`merge_share` 0) sizes and porosity match but the arrangement does not:
+the pores are spread more evenly than random, while ET-10's are clustered and connected (the CT
+paper notes the open porosity is highly interconnected). Letting a share of the circles overlap or
+touch an existing one (`merge_share`, see `pore_generator/README.md`) fixes this. `--merge-shares`
+scans it:
+
+```bash
+python -m pore_stats.compare_generated pore_generator/examples/et10_config.json etu10_ct_pore_volume.csv etu10_ct_autocorrelation.csv --seeds 1 2 3 4 5 6 7 8 --merge-shares 0 0.5 0.6 0.65 0.7 0.75 0.8
+```
+
+| merge_share | Largest gap to the CT curve (1-10 um) | Falls to 0.1 at (CT 7.8 um) | Clark-Evans, all / r >= 2 um (SEM 0.72-0.88) | Pores | Pore area as holes |
+|---|---|---|---|---|---|
+| 0 | 0.246 | 4.2 um | 1.42 / 1.38 | 557 | 61% |
+| 0.5 | 0.109 | 5.7 um | 0.84 / 0.90 | 348 | 80% |
+| 0.6 | 0.077 | 6.1 um | 0.77 / 0.83 | 317 | 82% |
+| 0.65 | 0.054 | 6.6 um | 0.73 / 0.78 | 297 | 83% |
+| **0.7** | **0.034** | **7.0 um** | **0.68 / 0.72** | **279** | **85%** |
+| 0.75 | 0.039 | 7.3 um | 0.64 / 0.69 | 262 | 87% |
+| 0.8 | 0.045 | 8.2 um | 0.59 / 0.62 | 253 | 87% |
+
+`et10_config.json` uses 0.7, the best match to the CT curve, which is a 3D measurement of the same
+grade; it is at the edge of the SEM clustering range, which comes from visible pits on machined
+surfaces and is the weaker evidence. Eight seeds of the calibrated config:
 
 | | Generated | ET-10 target |
 |---|---|---|
 | Porosity | 22.0% | 22% (CT), 24% (mercury) |
-| Radius percentiles 10/50/90/99 | 1.5 / 2.5 / 4.1 / 5.2 um | 1.4 / 2.6 / 3.9 / 4.9 um (KS distance 0.05) |
-| Clark-Evans ratio | 1.42 (more even than random) | 0.72-0.88 (SEM pits, clustered) |
-| Autocorrelation falls to 0.1 at | 4.2 um | 7.8 um |
+| Radius percentiles 10/50/90/99 | 1.5 / 2.5 / 4.1 / 5.2 um | 1.4 / 2.6 / 3.9 / 4.9 um (KS distance 0.036) |
+| Clark-Evans ratio | 0.68 (0.72 for r >= 2 um) | 0.72-0.88 (SEM pits) |
+| Autocorrelation at 2 / 4 / 6 / 8 um | 0.62 / 0.33 / 0.15 / 0.07 | 0.62 / 0.36 / 0.17 / 0.09 |
 
-Sizes and porosity match; the arrangement does not. The generator places separate, non-touching
-circles, while ET-10's pores are clustered and connected (the CT paper notes the open porosity is
-highly interconnected). An experiment outside the repo that lets circles overlap and places half of
-them overlapping or touching an existing pore reproduces the CT curve (0.63 / 0.35 / 0.17 / 0.07 at
-2 / 4 / 6 / 8 um against 0.62 / 0.36 / 0.17 / 0.09). Merged circles also explain the roughly 2:1
-pore shapes reported in the literature. Supporting that in the generator needs overlapping pores in
-the meshing and in the small-pore porosity grid, so it is left for a later change.
+Each circle is one fragment of a merged pore, which matches how the CT paper sized its pores (it
+split the connected pore network into fragments), so the CT size curve applies to the circles. The
+merged pores also explain the roughly 2:1 pore shapes reported in the literature.
 
 ## `measure.py`: pores visible in one SEM image
 

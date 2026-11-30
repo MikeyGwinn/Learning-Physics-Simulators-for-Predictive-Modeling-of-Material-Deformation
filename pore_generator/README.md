@@ -48,9 +48,12 @@ hyphens, for example `--target-porosity 0.15`.
 
 `examples/et10_config.json` sets the pores for ET-10 graphite instead of the paper's H-451:
 radii from ETU-10 X-ray CT converted to a 2D section (`pore_stats/README.md`), capped at 5.5 um,
-and 22% porosity. ET-10 pores are about 8 times smaller (median radius 2.5 um), so the config
-also proposes a 0.25 mm square with 1 um mesh and holes for pores of 3 um and up (about 60% of
-the pore area). The element count stays that of a 1 mm square at 4 um. Running it in MOOSE needs
+and 22% porosity, with `merge_share` 0.7 so pores cluster and merge as measured by CT
+(calibration in `pore_stats/README.md`). ET-10 pores are about 8 times smaller (median radius
+2.5 um), so the config also proposes a 0.25 mm square with 1 um mesh and holes for merged pores
+of 3 um equivalent radius and up (about 85% of the pore area). The element count stays that of a
+1 mm square at 4 um. Because pores merge, these samples cannot be meshed with Gmsh yet; they go to
+MOOSE through the stiffness map. Running it in MOOSE needs
 matching changes to the simulation input (domain size, mesh, phase-field length) and a finer
 stiffness-map grid in `validation/rve/gunnar_to_moose.py`; these are open questions for the
 simulation team, not settled values.
