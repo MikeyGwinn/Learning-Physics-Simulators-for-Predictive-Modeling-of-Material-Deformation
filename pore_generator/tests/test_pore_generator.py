@@ -60,6 +60,42 @@ class PoreGeneratorTests(unittest.TestCase):
         self.assertAlmostEqual(statistics.mean(logs), expected_mean, delta=0.03)
         self.assertGreater(statistics.stdev(logs), 0.2)
 
+    def test_merge_share_zero_keeps_existing_samples(self):
+        # The 500-sample dataset was made before merge_share existed; it must still reproduce.
+        pores = generate(Config(), 42)["pores"]
+        self.assertEqual(len(pores), 72)
+        self.assertEqual(pores[0]["radius_mm"], 0.022498854981866503)
+        self.assertEqual(pores[0]["x_mm"], 0.2851524838514889)
+        self.assertNotIn("cluster", pores[0])
+
+    def test_merged_pores(self):
+        config = Config(size_mm=0.1, radius_mu=0.9, radius_sigma=0.43, max_radius_um=5.5,
+                        geometric_radius_um=3, target_porosity=0.22, clearance_um=1,
+                        mesh_size_um=1, effective_cell_um=50, merge_share=0.7)
+        sample = generate(config, 3)
+        pores, stats = sample["pores"], sample["statistics"]
+        overlaps = lambda a, b: (math.hypot(a["x_mm"] - b["x_mm"], a["y_mm"] - b["y_mm"])
+                                 <= a["radius_mm"] + b["radius_mm"])
+        pairs = [(a, b) for i, a in enumerate(pores) for b in pores[:i] if overlaps(a, b)]
+        self.assertGreater(len(pairs), 10)
+        for a, b in pairs:
+            self.assertEqual(a["cluster"], b["cluster"])
+        for pore in pores:
+            cluster = [p for p in pores if p["cluster"] == pore["cluster"]]
+            self.assertEqual({p["kind"] for p in cluster}, {pore["kind"]})
+            self.assertGreater(min(pore["x_mm"], pore["y_mm"], 0.1 - pore["x_mm"], 0.1 - pore["y_mm"]),
+                               pore["radius_mm"] + 0.001)
+        # Porosity is the union of the circles: check it with random points.
+        rng = random.Random(0)
+        points = [(rng.uniform(0, 0.1), rng.uniform(0, 0.1)) for _ in range(40000)]
+        inside = sum(any(math.hypot(x - p["x_mm"], y - p["y_mm"]) <= p["radius_mm"] for p in pores)
+                     for x, y in points) / len(points)
+        self.assertAlmostEqual(stats["achieved_porosity"], inside, delta=0.01)
+        self.assertGreaterEqual(stats["achieved_porosity"], config.target_porosity)
+        self.assertAlmostEqual(stats["explicit_porosity"] + stats["small_porosity"], stats["achieved_porosity"])
+        cells = [v for row in sample["effective_porosity"]["values"] for v in row]
+        self.assertAlmostEqual(sum(cells) / len(cells), stats["small_porosity"])
+
     def test_maximum_radius_cap(self):
         config = Config(max_radius_um=30)
         rng = random.Random(10)
@@ -92,7 +128,8 @@ class PoreGeneratorTests(unittest.TestCase):
         for values in ({"size_mm": 0}, {"radius_mu": math.nan}, {"radius_sigma": -1},
                        {"clearance_um": -1}, {"target_porosity": 1}, {"mesh_size_um": 0},
                        {"min_radius_um": 21}, {"size_mm": 0.001}, {"size_mm": True},
-                       {"effective_cell_um": 0}, {"effective_cell_um": 30}, {"max_radius_um": 0.5}):
+                       {"effective_cell_um": 0}, {"effective_cell_um": 30}, {"max_radius_um": 0.5},
+                       {"merge_share": -0.1}, {"merge_share": 1.5}):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 Config(**values)
 

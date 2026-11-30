@@ -11,7 +11,8 @@ def write_sample(sample, output):
     output.mkdir(parents=True, exist_ok=False)
     (output / "sample.json").write_text(json.dumps(sample, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     with (output / "pores.csv").open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["id", "x_mm", "y_mm", "radius_mm", "kind"])
+        merged = any("cluster" in p for p in sample["pores"])
+        writer = csv.DictWriter(stream, fieldnames=["id", "x_mm", "y_mm", "radius_mm", "kind"] + ["cluster"] * merged)
         writer.writeheader()
         writer.writerows(sample["pores"])
     # One row per cell center, for a solver that applies E_eff = (1 - f_eff) E.
