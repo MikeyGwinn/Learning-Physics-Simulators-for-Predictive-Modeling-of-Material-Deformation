@@ -34,8 +34,10 @@ visco = 1e-3       # paper's eta, as in rve_paper.i
 kres  = 1e-6
 u_end = 1.0        # um  (strain 0.004)
 du    = 0.005      # um per step at most (strain 2e-5)
-nl_its  = 15       # Newton iterations allowed per step before the step is cut in half
-opt_its = 8        # IterationAdaptiveDT: the step grows when a solve needs fewer iterations, shrinks when more
+nl_its  = 30       # Newton iterations allowed per step before the step is cut in half (round 4)
+opt_its = 15       # IterationAdaptiveDT: the step grows when a solve needs fewer iterations, shrinks when more
+stop_frac = 0.5    # stop once the stress falls below this fraction of its peak (0 = run to u_end); after
+                   # that the runs crawl through the last ligaments for hours (calibration round 4)
 
 [Mesh]
   [gen]
@@ -217,6 +219,17 @@ opt_its = 8        # IterationAdaptiveDT: the step grows when a solve needs fewe
   [damaged_area]                                   # um^2 of material with c > 0.9, a crack-length proxy
     type = ElementIntegralVariablePostprocessor
     variable = cracked
+  []
+  [peak_stress]                                    # highest stress so far (MPa), for the stop rule
+    type = TimeExtremeValue
+    postprocessor = stress
+  []
+[]
+
+[UserObjects]
+  [stop_after_peak]                                # ends the run once the RVE has lost stop_frac of its peak
+    type = Terminator
+    expression = 'stress < ${stop_frac} * peak_stress'
   []
 []
 

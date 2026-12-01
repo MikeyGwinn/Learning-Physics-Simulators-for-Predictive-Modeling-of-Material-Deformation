@@ -108,6 +108,25 @@ Round 4 keeps visco 1e-3 and lets each step take more Newton iterations (`nl_its
 SET="E=21900 gc=5.0 visco=1e-3 nl_its=30 opt_its=15" JOBS="F" bash scripts/et10_calibration.sh DATASET_V2 SIZE_CHECK RUNS_ROUND4
 ```
 
+Round 4 (visco 1e-3, nl_its 30, opt_its 15): peaks identical to round 2 (seed 0 28.23, seed 2 22.33 MPa), as
+expected for a solver-only change, and seed 1 peaks at 23.56 MPa, so the three-seed mean is **24.71 MPa**
+(placeholder target 25; g_c stays 5.0). Every seed now gets past its peak and the round-2 stall point, but
+all three slow to dt 1e-5 to 1e-7 um at 0.85-0.89 um and none reaches 1 um in 12 hours.
+
+Wall time (12 cores) to each stress level after the peak, from the snapshot file times:
+
+| Seed | Peak | 75% of peak | 50% | 33% | 20% | At 12 h |
+|---|---|---|---|---|---|---|
+| 0 | 2.9 h (0.735 um) | 3.4 h | 3.7 h (0.840 um) | 7.5 h | 7.5 h | 19% of peak, 0.850 um |
+| 1 | 5.7 h (0.685 um) | 6.3 h | 6.9 h (0.845 um) | not in 12 h | not reached | 33% of peak, 0.862 um |
+| 2 | 1.9 h (0.580 um) | 2.7 h | 3.6 h (0.810 um) | 4.0 h | 4.2 h | 12% of peak, 0.886 um |
+
+Past half the peak the main crack has formed and the runs crawl through the last ligaments (5 to 8 hours
+for a few hundredths of a um). So `rve_et10.i` now stops each run once the stress falls below
+`stop_frac` = 0.5 of its peak (a `Terminator` on a `TimeExtremeValue` of the stress), and round 4's solver
+settings (`nl_its` 30, `opt_its` 15) are the defaults. Each run then takes about 4-7 hours on 12 cores and
+keeps the peak and the main crack; `stop_frac = 0` runs to `u_end` as before.
+
 ## Model: paper vs this input
 
 | Setting | Paper | Here | Status |

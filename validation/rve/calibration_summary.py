@@ -2,7 +2,8 @@
 
 For every run folder (named E*, F*, M*, S*) it reads rve_et10.i (parameters) and rve_et10_out.csv
 (postprocessors every step; stress in MPa, strain = top displacement / Lrve) and prints:
-  - whether the run reached its final strain;
+  - whether the run is done: reached its final strain, or stopped by the stop rule (stress below
+    stop_frac times its peak);
   - the RVE modulus, in GPa: the slope of stress vs strain through the origin over the steps before
     damage starts (max_c < 0.01, strain <= 2e-4), times (1 - nu^2). The runs are 2D plane strain with
     the sides free, where the slope is E / (1 - nu^2), so this converts it to a Young's modulus that
@@ -47,7 +48,8 @@ def summarize_run(folder):
     elastic = (strain > 0) & (strain <= 2e-4) & (damage < 0.01)
     slope = (strain[elastic] @ stress[elastic]) / (strain[elastic] @ strain[elastic]) if elastic.any() else np.nan
     peak = int(np.argmax(stress))
-    done = strain[-1] >= p["u_end"] / p["Lrve"] * (1 - 1e-6)
+    stopped = p.get("stop_frac", 0) > 0 and stress[-1] < p["stop_frac"] * stress[peak]  # stop rule fired
+    done = stopped or strain[-1] >= p["u_end"] / p["Lrve"] * (1 - 1e-6)
     return {"name": folder.name, "params": p, "done": done, "past_peak": done or stress[-1] < 0.9 * stress[peak],
             "final_strain": strain[-1], "modulus_gpa": slope * (1 - p["nu"] ** 2) / 1000,
             "peak_mpa": stress[peak], "peak_strain": strain[peak]}
