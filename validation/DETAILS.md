@@ -65,7 +65,15 @@ python3 validation/rve/calibration_summary.py RUNS --strength-target-mpa X
 
 Round 2: set E from the E runs (the elastic response is linear in E) and g_c from the F runs against an
 ET-10 strength target (peak ~ sqrt(g_c)), confirm with one run, and check that M0 and S0 are within 5% of
-the F runs before running the dataset.
+the F runs before running the dataset. Later rounds go in a new RUNS folder:
+
+```bash
+SET="E=21900 gc=5.0" JOBS="E F" bash scripts/et10_calibration.sh DATASET_V2 SIZE_CHECK RUNS_ROUND2
+```
+
+Round 1 (E 18500, g_c 2.67): RVE modulus 9.13 GPa (plane strain corrected), so E = 21,900 MPa for 10.8 GPa;
+peaks 15.1-19.1 MPa over seeds 0-2. Round 2 uses g_c 5.0 MPa um for a placeholder RVE strength of 25 MPa
+(IG-110's listed tensile strength, a similar fine-grained grade) until an ET-10 value is available.
 
 ## Model: paper vs this input
 
