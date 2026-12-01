@@ -67,7 +67,7 @@ def main(argv=None):
             peak = (f"peak {r['peak_mpa']:.2f} MPa at strain {r['peak_strain']:.5f}" if r["past_peak"]
                     else f"peak not reached yet ({r['peak_mpa']:.2f} MPa so far)")
             print(f"{r['name']:4s} seed {p['seed']:.0f} h {p['h']:g} Lrve {p['Lrve']:g} E {p['E']:g} gc {p['gc']:g} "
-                  f"ell {p['ell']:g} | {'done' if r['done'] else 'running'} (strain {r['final_strain']:.5f}) | "
+                  f"ell {p['ell']:g} visco {p['visco']:g} nl_its {p.get('nl_its', 15):g} | {'done' if r['done'] else 'running'} (strain {r['final_strain']:.5f}) | "
                   f"modulus {r['modulus_gpa']:.2f} GPa | {peak}")
     if not runs:
         print(f"no finished runs with rve_et10_out.csv in {args.runs}")

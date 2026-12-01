@@ -6,18 +6,17 @@
 # Loading: top pulled in y, left and bottom on symmetry (roller) BCs, right face free; pseudo-time
 # t = top displacement in um (assumed rate 1 um/s, as in rve_paper.i).
 #
-# Values marked CALIBRATE are starting points for the round-1 calibration jobs
-# (scripts/et10_calibration.sh, validation/rve/calibration_summary.py):
-#   E   = 18500 MPa : solid graphite between pores, not the bulk value, since the pores lower the
-#                     stiffness again. Target: RVE modulus = ET-10's bulk 10.8 GPa (vendor value in ORNL,
-#                     OSTI 1874664). Our H-451 RVE gave 4.43 / 7.6 = 0.58 of the solid modulus with a
-#                     similar explicit pore fraction (validation/DETAILS.md), so 10.8 / 0.58 = 18.5 GPa;
-#                     ORNL's nanoindentation value for solid graphite is 15 GPa.
+# E and gc are calibrated (scripts/et10_calibration.sh, validation/rve/calibration_summary.py;
+# rounds 1-2 in validation/DETAILS.md, "ET-10 calibration"):
+#   E   = 21900 MPa : solid graphite between pores, not the bulk value, since the pores lower the
+#                     stiffness again. Set so that the RVE modulus is ET-10's bulk 10.8 GPa (vendor value
+#                     in ORNL, OSTI 1874664): round 2 gave 10.80 GPa (10.57-11.03 over seeds 0-2).
+#                     The elastic response is linear in E: for another target X GPa, E = 21900 X / 10.8.
 #   ell = 2.5 um    : ET-10 pores (median radius 2.5 um) are smaller than rve_paper.i's 10 um; the
 #                     paper's rule h < ell/2 with h = 1 um allows 2.5 um.
-#   gc  = 2.67 MPa*um: rve_paper.i's 10.68 scaled by ell (2.5/10), which keeps the AT2 strength of the
-#                     solid, ~ sqrt(E gc / ell), unchanged when ell shrinks. To be set from the RVE's peak
-#                     stress against an ET-10 strength target.
+#   gc  = 5.0 MPa*um: gives an RVE peak stress of about 25 MPa (round 2: 22.3-28.2 over seeds 0-2).
+#                     25 MPa is a PLACEHOLDER (IG-110's tensile strength) until an ET-10 value is
+#                     available; peak ~ sqrt(E gc), so for a strength S MPa, gc = 5.0 (S / 25)^2.
 # Size and mesh: 250 um square with h = 1 um, the same 62,500 elements as rve_paper.i's 1 mm at 4 um.
 # Loading keeps rve_paper.i's strains: u_end 1 um (strain 0.004), at most 0.005 um per step (2e-5).
 # Snapshots for the particle model (trajectory_export/): c, disp_x, disp_y at every 0.01 um of top
@@ -27,14 +26,16 @@
 seed  = 0
 h     = 1.0        # um
 Lrve  = 250.0      # um
-E     = 18500.0    # MPa   CALIBRATE
+E     = 21900.0    # MPa   calibrated, round 2
 nu    = 0.18
-gc    = 2.67       # MPa*um   CALIBRATE
-ell   = 2.5        # um   CALIBRATE
+gc    = 5.0        # MPa*um   calibrated to a placeholder 25 MPa strength
+ell   = 2.5        # um
 visco = 1e-3       # paper's eta, as in rve_paper.i
 kres  = 1e-6
 u_end = 1.0        # um  (strain 0.004)
 du    = 0.005      # um per step at most (strain 2e-5)
+nl_its  = 15       # Newton iterations allowed per step before the step is cut in half
+opt_its = 8        # IterationAdaptiveDT: the step grows when a solve needs fewer iterations, shrinks when more
 
 [Mesh]
   [gen]
@@ -261,17 +262,21 @@ du    = 0.005      # um per step at most (strain 2e-5)
   nl_rel_tol = 1e-6
   nl_abs_tol = 1e-10
   l_max_its = 50
-  nl_max_its = 15
+  nl_max_its = ${nl_its}
   [TimeStepper]
     type = IterationAdaptiveDT
     dt = ${du}
-    optimal_iterations = 8
+    optimal_iterations = ${opt_its}
     growth_factor = 1.25
     cutback_factor = 0.5
   []
   dtmin = 1e-8
   dtmax = ${du}
   end_time = ${u_end}
+  # Rounding in the summed time can leave a step a hair short of a snapshot time (sync_times); with the
+  # default tolerance (1e-12) MOOSE then takes a ~1e-12 step to close the gap, which can fail to solve
+  # and end the run (calibration round 3, visco 1e-1 F1 at t = 0.83). Gaps below 1e-8 now count as there.
+  timestep_tolerance = 1e-8
 []
 
 [Outputs]

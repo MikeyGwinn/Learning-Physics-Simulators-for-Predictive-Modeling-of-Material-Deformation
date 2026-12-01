@@ -15,7 +15,7 @@ Everything runs on the OSU HPC through INL's MOOSE container (`scripts/moose_con
 | `sent/compare_sent.py` | Mesh study (Check 2): peak stress vs h/l for several runs, extrapolated to h -> 0 |
 | `rve/rve_paper.i` | H-451 graphite RVE (paper Sec. 3-4.1, Figs. 3-5, Table 2): 1 x 1 mm, porosity 0.20, pores as very low stiffness regions |
 | `rve/gunnar_to_moose.py` | Turns a sample from the team's pore generator (`pore_generator/`, PR #24) into the stiffness map the RVE input reads. Does not modify the generator's outputs |
-| `rve/rve_et10.i` | ET-10 RVE for the dataset-v2 pore layouts: 250 um square, 1 um mesh, ET-10 starting values for calibration, snapshots with displacements every 0.01 um for the trajectory exporter (see "ET-10 calibration") |
+| `rve/rve_et10.i` | ET-10 RVE for the dataset-v2 pore layouts: 250 um square, 1 um mesh, calibrated E and g_c, snapshots with displacements every 0.01 um for the trajectory exporter (see "ET-10 calibration") |
 | `rve/calibration_summary.py` | Reads the calibration runs, prints RVE modulus, peak stress and mesh/size checks, and suggests round-2 values of E and g_c |
 | `../scripts/et10_calibration.sh` | Sets up and submits the round-1 calibration jobs on the HPC (`--dry-run` to preview) |
 | `rve/viz_rve.py` | Stress-strain vs the paper's Fig. 4, damage maps with pores (Fig. 5), GIF |
@@ -47,8 +47,8 @@ smaller. Changes from `rve_paper.i`, all physical choices to be confirmed by the
 |---|---|---|---|
 | Square, mesh | 1000 um, h 4 um | 250 um, h 1 um | Same 62,500 elements; pores of 3 um and up resolved as holes |
 | l | 10 um | 2.5 um | ET-10 pores (median radius 2.5 um) are smaller than 10 um; keeps h/2l = 0.2, the same mesh bias as the validated runs |
-| g_c | 10.68 MPa um | 2.67 MPa um (calibrate) | Scaled with l, which keeps the AT2 strength of the solid, ~ sqrt(E g_c / l) |
-| E | 7600 MPa | 18500 MPa (calibrate) | Solid modulus for an RVE modulus of ET-10's 10.8 GPa, using our H-451 ratio 4.43/7.6 |
+| g_c | 10.68 MPa um | 5.0 MPa um (calibrated, round 2) | RVE peak stress ~25 MPa, a placeholder strength until an ET-10 value is available |
+| E | 7600 MPa | 21900 MPa (calibrated, round 2) | Solid modulus that gives an RVE modulus of ET-10's 10.8 GPa |
 | Loading | 4 um, at most 0.02 um per step | 1 um, at most 0.005 um per step | Same strain (0.004) and strain per step |
 | Snapshots | `c` every 10 steps | `c disp_x disp_y` every 0.01 um (100 frames) | Equally spaced positions for `trajectory_export/` |
 | Stiffness map | 2 um grid | 0.5 um grid: `gunnar_to_moose.py --grid-um 0.5` | Half an element |
@@ -74,6 +74,39 @@ SET="E=21900 gc=5.0" JOBS="E F" bash scripts/et10_calibration.sh DATASET_V2 SIZE
 Round 1 (E 18500, g_c 2.67): RVE modulus 9.13 GPa (plane strain corrected), so E = 21,900 MPa for 10.8 GPa;
 peaks 15.1-19.1 MPa over seeds 0-2. Round 2 uses g_c 5.0 MPa um for a placeholder RVE strength of 25 MPa
 (IG-110's listed tensile strength, a similar fine-grained grade) until an ET-10 value is available.
+
+Round 2 (E 21900, g_c 5.0), now the defaults in `rve_et10.i`:
+
+| Seed | RVE modulus | Peak stress | Strain at peak |
+|---|---|---|---|
+| 0 | 11.03 GPa | 28.23 MPa | 0.00294 |
+| 1 | 10.57 GPa | >= 22.71 MPa (not past its peak at strain 0.00267) | |
+| 2 | 10.81 GPa | 22.33 MPa | 0.00232 |
+| Mean | 10.80 GPa (target 10.8) | 25.3 MPa (seeds 0, 2; target 25) | |
+
+- The scaling rule holds: from round 1 to round 2 the peaks rose by 1.475 (seed 0) and 1.470 (seed 2),
+  against sqrt(E2 gc2 / E1 gc1) = 1.489 predicted, so a new strength target S only needs gc = 5.0 (S / 25)^2.
+- Seed-to-seed scatter of the peak (22-28 MPa, about +-12%) is larger than the remaining calibration error.
+- The highest peak is at strain 0.0029 (top displacement 0.74 um), so `u_end` stays 1 um (strain 0.004),
+  which leaves room for crack growth after the peak in every seed.
+- Seed 0 stalls after its peak in rounds 1 and 2: the time step stays at 1e-5 to 2e-6 um for hours. Seed 2
+  gets through, slowly (dt 1.6e-4 um).
+
+Round 3, damage viscosity `visco` (the damage lags the load by about visco x l of top displacement):
+
+| visco | Seed 2 peak | Seeds 0, 1 | Steps after the peak |
+|---|---|---|---|
+| 1e-3 (round 2) | 22.33 MPa | 28.23, >= 22.71 | seed 0 stalls |
+| 1e-2 | 23.78 MPa (+6%) | >= 28.32, >= 23.14 (running) | seed 2 at 3.9e-5 um, slower than round 2 |
+| 1e-1 | 30.89 MPa (+38%) | >= 34.74, failed at t = 0.83 | rejected: inflates the peak |
+
+Viscosity raises the peak without speeding up the steps after it, so the stall is the Newton solve, not
+the physics. The seed-1 failure was a rounding gap before a snapshot time (fixed with `timestep_tolerance`).
+Round 4 keeps visco 1e-3 and lets each step take more Newton iterations (`nl_its`, `opt_its`):
+
+```bash
+SET="E=21900 gc=5.0 visco=1e-3 nl_its=30 opt_its=15" JOBS="F" bash scripts/et10_calibration.sh DATASET_V2 SIZE_CHECK RUNS_ROUND4
+```
 
 ## Model: paper vs this input
 
