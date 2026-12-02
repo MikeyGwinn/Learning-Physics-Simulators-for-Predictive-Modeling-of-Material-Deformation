@@ -58,6 +58,21 @@ Each `params_coarse.npz` file only needs `means3D`, which is basically the point
    python -u -m tools.train --config_path configs/config.yaml
    ```
 
+## Metrics
+
+After the training run finishes, you'll find a file called `metrics.jsonl` inside the directory `<output_dir/deformation/>`. This stores 6 keys:
+
+| Field | Meaning | 
+| --- | --- | 
+| `epoch` | The epoch number on which these metrics were collected. | 
+| `dynamics loss` | Average (Huber) training loss across batches | 
+| `training seconds` | Seconds spent training in this epoch |
+| `samples_per_second` | Training dataset samples processed per second |
+| `peak_gpu_gib` | Max memory allocated  |
+| `max_gradient_norm` | D |
+| `position_mae` | Mean absolute error in `x` and `y` |
+| `trajectories` |  |
+
 ## Viewing the recordings comparing predicted and ground truth point clouds:
 
 3DPWM uses RerunSDK for logging and visualizing the point cloud data. In `<output_dir>/epoch_<epoch_num>/` is a file called `test_<trajectory>.rrd`, which stores a recording comparing predicted and ground truth point clouds. To view this recording, follow the steps below:
@@ -75,19 +90,4 @@ Each `params_coarse.npz` file only needs `means3D`, which is basically the point
    ```
 
 4. Open the provided URL.
-
-##
-
-Inside `<output_dir/deformation/>`, you'll find a file called `metrics.jsonl`. This stores 6 keys:
-
-| Field | Meaning | 
-| --- | --- | 
-| `epoch` | The epoch number on which these metrics were collected. | 
-| `dynamics loss` | Average (Huber) training loss across batches | 
-| `training seconds` | Seconds spent training in this epoch |
-| `samples_per_second` | r |
-| `peak_gpu_gib` | f |
-| `max_gradient_norm` | D |
-| `position_mae` |  d |
-| `trajectories` |  |
 
