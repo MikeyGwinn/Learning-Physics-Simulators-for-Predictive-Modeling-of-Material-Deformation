@@ -65,13 +65,13 @@ After the training run finishes, you'll find a file called `metrics.jsonl` insid
 | Field | Meaning | 
 | --- | --- | 
 | `epoch` | The epoch number on which these metrics were collected. | 
-| `dynamics loss` | Average (Huber) training loss across batches | 
-| `training seconds` | Seconds spent training in this epoch |
-| `samples_per_second` | Training dataset samples processed per second |
-| `peak_gpu_gib` | Max memory allocated  |
-| `max_gradient_norm` | D |
-| `position_mae` | Mean absolute error in `x` and `y` |
-| `trajectories` |  |
+| `dynamics loss` | Average (Huber) training loss across batches. | 
+| `training seconds` | Seconds spent training in this epoch. |
+| `samples_per_second` | Training dataset samples processed per second. |
+| `peak_gpu_gib` | Maximum GPU memory occupied by PyTorch tensors over the epoch in GiB.  |
+| `max_gradient_norm` | The largest gradient norm observed among the epoch's batches |
+| `position_mae` | Mean absolute error in `x` and `y` when evaluated on the test scenes.|
+| `trajectories` | Number of valid scenes in the test folder. |
 
 ## Viewing the recordings comparing predicted and ground truth point clouds:
 
