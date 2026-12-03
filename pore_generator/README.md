@@ -46,6 +46,18 @@ python -m pore_generator generate --help
 Individual flags override JSON values, which override the defaults. Flags use
 hyphens, for example `--target-porosity 0.15`.
 
+`examples/et10_config.json` sets the pores for ET-10 graphite instead of the paper's H-451:
+radii from ETU-10 X-ray CT converted to a 2D section (`pore_stats/README.md`), capped at 5.5 um,
+and 22% porosity, with `merge_share` 0.7 so pores cluster and merge as measured by CT
+(calibration in `pore_stats/README.md`). ET-10 pores are about 8 times smaller (median radius
+2.5 um), so the config also proposes a 0.25 mm square with 1 um mesh and holes for merged pores
+of 3 um equivalent radius and up (about 85% of the pore area). The element count stays that of a
+1 mm square at 4 um. Because pores merge, these samples cannot be meshed with Gmsh yet; they go to
+MOOSE through the stiffness map. Running it in MOOSE needs
+matching changes to the simulation input (domain size, mesh, phase-field length) and a finer
+stiffness-map grid in `validation/rve/gunnar_to_moose.py`; these are open questions for the
+simulation team, not settled values.
+
 ## Batch generation
 
 ```bash
@@ -100,6 +112,13 @@ For each sample it writes `efactor_<seed>.txt` (E/E0 on a 2 μm grid: 1 in matri
 zero-padded: `seed-000007/` gives `efactor_7.txt`, which `rve_paper.i` loads with
 `seed = 7`.
 
+For ET-10 samples (`et10_config.json`, dataset-v2) use a grid of half the 1 μm
+mesh and the ET-10 input, `validation/rve/rve_et10.i`:
+
+```bash
+python ../../../../validation/rve/gunnar_to_moose.py --grid-um 0.5 ../seed-*
+```
+
 ## Batch meshing
 
 ```bash
@@ -132,11 +151,13 @@ and retains existing outputs and CSV rows.
 | `radius_mu` | 2.941 | Mean of the natural logarithm of radius in micrometers |
 | `radius_sigma` | 0.703 | Standard deviation of that logarithm |
 | `min_radius_um` | 1.0 | Lower radius cutoff; smaller draws are resampled |
+| `max_radius_um` | 1000.0 | Upper radius cutoff; larger draws are resampled (the default is no cap in practice) |
 | `geometric_radius_um` | 20.0 | Minimum radius represented geometrically |
 | `target_porosity` | 0.20 | Target area fraction, including small pores |
 | `clearance_um` | 0.0 | Minimum pore-to-pore and pore-to-boundary gap |
 | `mesh_size_um` | 4.0 | Target triangle size |
 | `effective_cell_um` | 50.0 | Side length of the small-pore effective porosity cells; must divide `size_mm` evenly |
+| `merge_share` | 0.0 | Share of pores placed overlapping or touching an existing pore, forming merged pores (see below); 0 keeps all pores separate |
 
 Defaults use the radius distribution in Chakraborty, Sabharwall, and Carroll
 (2016), *A phase-field approach to model multi-axial and microstructure dependent
@@ -169,16 +190,33 @@ divided by the full cell area. Material-region meshes contain tagged pore cells;
 perforated meshes remove those cells as holes. The exporter assigns no material
 properties.
 
+**Merged pores (`merge_share` > 0).** Real ET-10 pores are clustered and
+connected, which separate circles cannot reproduce (`pore_stats/README.md`). With
+`merge_share` > 0, each pore after the first is, with that probability, placed
+with its center within the sum of its radius and that of a randomly chosen
+existing pore, so the two overlap or touch; it may overlap any pore. The other
+pores keep the rules above. Overlapping circles form one merged pore, recorded
+as a shared `cluster` id. Porosity and the effective porosity grid then use the
+area of the union, measured on a 0.25 μm pixel grid so overlaps are not counted
+twice, and a merged pore is explicit when its area is at least that of a circle
+of `geometric_radius_um`; all its circles then share that kind. `pore_count` and
+the explicit and small counts count circles; `merged_pore_count` counts merged
+pores. Gmsh meshing does not support overlapping circles yet, so merged samples
+get no `.geo` files and `mesh` refuses them. The stiffness-map route
+(`validation/rve/gunnar_to_moose.py`) handles them unchanged. With
+`merge_share` = 0 none of this applies and seeds reproduce the samples made
+before the option existed.
+
 ## Outputs
 
 Each sample directory contains:
 
 - `sample.json`: configuration, seed, coordinate conventions, pore table, effective porosity grid (rows from the bottom), and statistics.
-- `pores.csv`: `id,x_mm,y_mm,radius_mm,kind`, with kind `explicit` or `small`.
+- `pores.csv`: `id,x_mm,y_mm,radius_mm,kind`, with kind `explicit` or `small`, plus `cluster` (merged pore id) when `merge_share` > 0.
 - `effective_porosity.csv`: `x_mm,y_mm,effective_porosity,modulus_factor`, one row per cell center, with `modulus_factor = 1 - effective_porosity`.
 - `preview.svg`: all pores, with explicit pores blue and small pores orange.
-- `material_mesh/specimen.geo`: matrix and pore regions sharing circle boundaries.
-- `perforated_mesh/specimen.geo`: the same explicit pores represented as holes.
+- `material_mesh/specimen.geo`: matrix and pore regions sharing circle boundaries (not written for merged samples).
+- `perforated_mesh/specimen.geo`: the same explicit pores represented as holes (not written for merged samples).
 
 Meshing adds `specimen.msh`, `mesh_summary.json`, and `mesh_preview.svg` to each
 selected mesh directory. Meshes use ASCII MSH 4.1 and first-order triangles.

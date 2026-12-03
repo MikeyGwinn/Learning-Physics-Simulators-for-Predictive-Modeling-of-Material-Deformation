@@ -1,0 +1,13 @@
+{
+  "size_mm": 0.25,
+  "radius_mu": 0.908,
+  "radius_sigma": 0.433,
+  "min_radius_um": 1.0,
+  "max_radius_um": 5.5,
+  "geometric_radius_um": 3.0,
+  "target_porosity": 0.22,
+  "clearance_um": 1.0,
+  "mesh_size_um": 1.0,
+  "effective_cell_um": 50.0,
+  "merge_share": 0.7
+}

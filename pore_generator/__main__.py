@@ -44,7 +44,11 @@ def main(argv=None):
     except (OSError, ValueError, TypeError, KeyError) as exc:
         parser.exit(2, f"error: {exc}\n")
     statistics = sample["statistics"]
-    print(f"Saved {statistics['pore_count']} pores to {args.output}")
+    if "merged_pore_count" in statistics:
+        print(f"Saved {statistics['pore_count']} circles forming {statistics['merged_pore_count']} merged pores "
+              f"to {args.output}")
+    else:
+        print(f"Saved {statistics['pore_count']} pores to {args.output}")
     print(f"Porosity: {statistics['achieved_porosity']:.6f} "
           f"(explicit {statistics['explicit_porosity']:.6f}, small {statistics['small_porosity']:.6f}; "
           f"overshoot {statistics['porosity_overshoot']:.6f})")
