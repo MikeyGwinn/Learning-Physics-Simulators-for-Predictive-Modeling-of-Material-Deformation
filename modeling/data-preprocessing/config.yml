@@ -1,0 +1,53 @@
+scenario: graphite
+
+# process_raw_to_alltracker.py
+raw_data_dir: '/nfs/hpc/share/gwinnmi/graphite_data/00_raw/small_6X6X20mm/'
+alltracker_input_dir: '/nfs/hpc/share/gwinnmi/graphite_data/01_alltracker_input/graphite/'
+
+excluded_ranges:
+  SS001:
+    "058": [["00001", "00006"]] # Removed due to being apart of new sample
+    "059": [["00001", "00001"]] # Removed due to being apart of new sample
+  SS003:
+    "062": [["00001", "00020"]] # Somthing moved in front of camera, additionally no fracture
+  SS004:
+    "064": [["00001", "00015"], ["00030", "00030"]] # frame was resized at start, and rotated at 00030
+  SS005:
+    "066": [["00001", "00046"]] # frame was not zoomed in fully
+    "067": [["00047", "00082"]] # frame was not zoomed in fully
+  SS006:
+    "068": [["00001", "00044"]] # frame was not zoomed in fully
+    "069": [["00077", "00092"]] # zoomed out after fracture
+    "070": [["00093", "00094"]] # new frame
+  SS007:
+    "071": [["00001", "00030"]] # frame was not zoomed in fully
+  SS008:
+    "073": [["00001", "00022"]] # frame was not zoomed in fully
+  SS010:
+    "077": [["00001", "00010"]] # focusing frame
+  SS011:
+    "079": [["00001", "00046"]] # focusing frame
+    "080": [["00047", "00053"]] # focusing frame
+  SS016:
+    "130": [["00001", "00032"]] # Uneeded frames
+    "131": [["00033", "00063"]] # Uneeded frames
+    "132": [["00064", "00095"]] # Uneeded frames
+    "133": [["00096", "00126"]] # Uneeded frames
+    "134": [["00127", "00158"]] # Uneeded frames
+    "135": [["00159", "00189"]] # Uneeded frames
+    "136": [["00190", "00221"]] # Uneeded frames
+    "137": [["00222", "00253"]] # Uneeded frames
+    "138": [["00254", "00264"], ["00282", "00284"]] # Uneeded frames
+    "139": [["00285", "00297"]] # Uneeded frames
+  SS017:
+    "145": [["00001", "00044"]] # Uneeded frames
+    "146": [["00045", "00088"]] # Uneeded frames
+
+# alltracker
+alltracker_dir: '/nfs/hpc/share/gwinnmi/Learning-Physics-Simulators-for-Predictive-Modeling-of-Material-Deformation/modeling/data-preprocessing/external/alltracker'
+image_size: 768
+rate: 8
+
+# export_to_3DPWM.py
+tracks_dir: '/nfs/hpc/share/gwinnmi/graphite_data/02_tracks/graphite'
+cleaned_tracks_dir: '/nfs/hpc/share/gwinnmi/graphite_data/03_clean/graphite'

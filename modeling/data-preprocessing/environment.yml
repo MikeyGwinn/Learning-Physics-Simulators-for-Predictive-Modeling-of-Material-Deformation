@@ -1,0 +1,15 @@
+name: preprocessing
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.8
+  - ffmpeg=7
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu132
+      - torch==2.15.0
+      - torchvision==A.B.C
+      - -r ./external/alltracker/requirements.txt
+variables:
+  OPENCV_LOG_LEVEL: ERROR
