@@ -84,9 +84,9 @@ Backpropagation with AdamW
    source .venv/bin/activate
    ```
 
-   - To be changed to conda environment possibly.
+   - To be changed to Conda environment possibly.
 
-2. Run:
+2. To download all the required packages, run:
 
    ```bash
    pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
@@ -94,7 +94,6 @@ Backpropagation with AdamW
    ```
 
    - This took 12G storage, so make sure you have enough space.
-   - Idk if the first pip install is actually necessary, it’s just on the README of the original repository.
 
 3. Request a newer GPU node (`el9` in the `dgxh` partition) using the command:
 
