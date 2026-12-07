@@ -1,12 +1,12 @@
 # Risk Register
 
-This is the project's only risk register. Last reviewed: 2026-11-01.
+This is the project's only risk register. Last reviewed: 2026-12-06.
 
 **Objective.** By fall week 10, the walking skeleton (MOOSE simulation → data format v0 → loader → model → rollout) runs end to end on sample data on the OSU HPC. Over the year, the model predicts porous graphite deformation 10 load steps ahead better than the extrapolation baselines. Every impact rating is judged against this objective.
 
 | Rank | ID | Risk | Category | Likelihood | Impact | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | R-3 | Simulations may not match real graphite | Technical | High | High | Tiago |
+| 1 | R-3 | Simulations may not match real graphite | Technical | Medium | High | Tiago |
 | 2 | R-1 | Baseline model doesn't fit our problem | Technical | High | High | Ellie |
 | 3 | R-6 | Production target not agreed with the partner | Business | Medium | High | Tiago |
 | 4 | R-4 | Confidential SiC/SiC data could leak | Business | Medium | High | Gunnar |
@@ -15,7 +15,7 @@ This is the project's only risk register. Last reviewed: 2026-11-01.
 
 ### R-3: Simulations may not match real graphite
 Given that the model learns only from our MOOSE simulations, those simulations may not reproduce Chakraborty et al. (2016) or Dr. Chen's experiments. The cause could be the solver setup, the mesh resolution, or a graphite grade that differs from the paper's. The model would then learn the wrong physics.
-- **Likelihood: High.** Validation thresholds aren't agreed.
+- **Likelihood: Medium.** Validation thresholds now match paper extremely well on average, confirmed by Dr. Chen. 
 - **Impact: High.** The model can be no more accurate than its training data.
 - **Response (mitigate):** Before generating a full dataset, reproduce the paper's notched-specimen benchmark, show mesh convergence, and confirm the graphite grade with Dr. Chen.
 - **Trigger:** Peak load differs from the paper by more than 15%, or changes by more than 5% between the two finest meshes.
