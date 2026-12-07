@@ -1,73 +1,65 @@
 # Requirements
 
-*Draft. Thresholds to confirm with professors on Fri.*
+## Problem
 
-## Problem statement
+Phase-field fracture simulations of porous graphite take hours of HPC time per run. We want a learned particle simulator that predicts how a sample deforms under load much faster. It is trained on those simulations and later checked against Dr. Chen's in-situ SEM tests of ET-10 graphite.
 
-Phase-field fracture simulations of porous graphite take hours of HPC time per run, which is too slow for quick prediction. We want a learned particle simulator that predicts how a sample deforms under load much faster, trained on those simulations and checked against Dr. Chen's real ET-10 tests.
+**Research question:** can a particle-based neural simulator trained on phase-field fracture simulations predict how a porous graphite sample deforms 10 load steps ahead, more accurately than simple extrapolation baselines?
 
-## Research question
+## Functional requirements
 
-Our question is whether a particle-based neural simulator trained on phase-field fracture simulations of porous graphite (later will be a SiC-SiC composite) can predict how a sample deforms over various load steps more accurately than simple extrapolation baselines.
+| ID | Requirement | Acceptance criterion | Status |
+|---|---|---|---|
+| FR-1 | Generate synthetic porous samples the way Chakraborty et al. (2016) describe: log-normal pore radii, 20% porosity, 1 mm square, reproducible from a seed | CI job `pore-generator`: `test_reproducibility`, `test_geometry_and_porosity`, `test_truncated_log_radius_distribution_and_units` | Done |
+| FR-2 | Represent pores under the 20 µm cutoff as effective porosity on 50 µm cells (E_eff = (1 − f)E) | CI job `pore-generator`: `test_circle_rectangle_area`, `test_effective_porosity_grid` | Done |
+| FR-3 | Generate a dataset with one command, with a train/test label that depends only on the seed | CI job `pore-generator`: `test_batch_split_labels` | Done |
+| FR-4 | Generate samples whose pores match ET-10 graphite | CI job `pore-stats`. `pore_stats.compare_generated` on 8 seeds gives porosity 22.0%, radius KS distance 0.036 and a correlation curve within 0.034 of the ETU-10 CT data (`docs/et10-pore-statistics.md`) | Done |
+| FR-5 | Turn an SEM image into a calibrated 2D Gmsh mesh (`sem2msh`) | CI job `sem2msh` (`tests/test_api.py`) | Done |
+| FR-6 | Run the Chakraborty phase-field fracture model in MOOSE on the OSU HPC and reproduce the paper | Peak stress within 15% of the paper, and the two finest meshes within 5% of each other. Result: RVE peak 10.94 vs 10.71 MPa (+2.2%); SENT +7.5%, finest meshes 1.7% apart (`validation/DETAILS.md`) | Done |
+| FR-7 | Export each MOOSE run as the same set of points in every frame, with frames evenly spaced in applied strain (format `lps-npz-v1`) | `validation/export/check_npz.py` passes on sample set v1 (6 runs) | Done |
+| FR-8 | Train the particle model on exported simulation data and report test error | A training run on an HPC GPU node writes `metrics.jsonl` with `position_mae` on the test scenes | Done |
+| FR-9 | Turn Dr. Chen's SEM videos into point tracks the model can read (AllTracker) | `modeling/data-preprocessing` writes the model's dataset layout for one video | In progress |
+| FR-10 | Predict point displacements 10 load steps ahead on held-out samples | Beats all three baselines on the success metric | Not started |
 
-Right now, we are predicting point displacements 10 load steps ahead given the current and previous couple of states and the loading conditions.
+## Non-functional requirements
 
-Next, we will see if training on simulations translates well to Dr. Chen's real SEM ET-10 graphite data. Then (probably in the winter), we will predict where damage will form in the sample, and thus where a crack will propagate.
+| ID | Requirement | How it is checked |
+|---|---|---|
+| NFR-1 | Every sample and run can be reproduced | `sample.json` and `batch.json` record the seed, config and Python version; each MOOSE run keeps its input file (`test_reproducibility`) |
+| NFR-2 | Confidential SiC/SiC data never enters the repo or an external AI tool | Rules in `AGENTS.md`; reviewers check every PR |
+| NFR-3 | A dataset fits the HPC time we have | One H-451 dataset run takes about 1 h on 12 cores (`validation/RUNBOOK.md`) |
 
-## Data
+## Constraints
 
-For data, we have two sources. Both are converted to the format defined in docs/design.md ("Data format v0"). This is the format that will allow the model to learn from our simulation data.
+Limits we did not choose:
 
-For simulated data, we are using MOOSE phase field fracture runs following Chakraborty et al. 2016's method. We will create these using SEM images and John's mesher, and from generated pore layouts from Gunnar's generator.
+- **C-1** All simulation and training runs on the OSU HPC (Slurm, shared allocation). We have no other compute.
+- **C-2** MOOSE comes as INL's container image, run with Apptainer through `scripts/moose_container.sbatch`.
+- **C-3** The physics model is the phase-field method of Chakraborty et al. (2016), the paper Dr. Chen supplied.
+- **C-4** The model starts from Dr. Kim's particle dynamics model (3DPWM). Its dependencies require Python 3.11, PyTorch 2.8 and a CUDA GPU node.
+- **C-5** Real data is limited to Dr. Chen's existing in-situ SEM tests of ET-10 (machined, unpolished surfaces; frames about 5 ms apart, some 6 ms). We cannot run new experiments.
+- **C-6** The repo is public. ET-10 data is approved for it; the partner company's SiC/SiC data must stay private.
 
-We also have Dr. Chen's notched-beam bending tests of ET-10 graphite comprising our real data (SEM video, DIC, and force/displacement logs). Dr. Chen approved this graphite data for our public repo. The future SiC data has to stay private.
+## Success metric
 
-# Requirements:
-Functional:
-MOOSE fracture model runs on the OSU HPC. (We met this on Oct 27)
-We are able to output simulations in data format v0 and run one frame from start to end from mesher -> moose -> model
-Meshes from John's mesher imported to moose, node count matches what the mesher says
-Moose reproduces the Chakraborty benchmarks. Our peak stress values are close to the paper (up to Dr. Chen's discression)
-Model predicts displacements 10 load steps ahead. We know this works as long as we can beat out our baselines.
+Mean position error 10 load steps ahead on samples the model has never seen, compared with three baselines:
 
-Non-Functional:
-Runs are reproducable, which means dataset files record their geometries and we record the settings of the solver.
-We don't accidentally put confidential SiC/SiC data in the public repo.
-Hopefully, generating our dataset fits our compute budget and the time we have. 
+- zero motion
+- constant increment (repeat the last step's motion)
+- load-scaled increment
 
+## Non-goals
 
-## Baselines
+- Stress or force as a model output
+- 3D simulation
+- Fatigue, temperature or irradiation effects
+- Building a new point tracker or physics model
+- Running new experiments
+- Real-time deployment or a full digital twin
 
-    Zero motion
-    Constant increment (repeat the last step's motion)
-    Load-scaled increment
+## Open questions
 
-## Validation
-
-Before we can create any full simulation datasets, we must perform a validation that our data matches the physics. We must make sure MOOSE reproduces Chakraborty's notched specimen benchmark within 0-15% at least, we need good mesh convergence (peak load changes by less than 5% between the two finest meshes), and we need the holes and the soft region pores to agree within 0-10%.
-
-## Acceptance criteria (this term)
-
-By the end of the term, a good walking skeleton would be simulation -> export -> loader -> model -> rollout with end to end data and a CI test that asserts a known result. Hopefully, we would also have a full, or at least half of a dataset in our data format v0. We should also evaluate the trained model against the baselines on held-out samples.
-
-## Success metric 
-
-Mean position error 10 load steps ahead, on new data that the model has never seen.
-
-## Later work
-
-Later in the year, in other terms, we could also make modifications to model output, 3D simulation, and generalize the pipeline to work with our SiC composite.
-
-## These AREN'T goals, we already have enough on our plate.
-
-    Stress or force as a model output
-    3D simulation
-    Fatigue, temperature, or irradiation effects
-    Building a new point tracker or physics model
-    Running new experiments
-    Real-time deployment / full digital twin
-
-# Open questions:
-What specific values can we use for validation thresholds and how close should require it to be?
-How do we load condition the model?
-
+- How should the model be conditioned on the load?
+- How should the very small displacements (about 0.03 µm per frame) be normalized?
+- What tensile strength should the ET-10 simulations be calibrated to? (25 MPa is a placeholder.)
+- When will the SiC data arrive?
