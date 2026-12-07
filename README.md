@@ -4,32 +4,22 @@
 
 An Oregon State University capstone research project, supervised by Dr. Tianyi Chen and Dr. Chanho Kim.
 
-## Background
+Phase-field fracture simulations of porous graphite take hours per run. This project trains a particle-based neural simulator on those simulations to predict how a sample deforms, and checks it against Dr. Chen's SEM tests of ET-10 graphite.
 
-Materials don't fail all at once. Under load, small regions deform and microcracks form, grow, and join until the part breaks. In-situ scanning electron microscopy (SEM) lets researchers watch this happen in a sample as it is loaded. Physics-based simulations of the process, such as phase-field fracture models, can take hours of compute per run.
+| Stage | Path | Status |
+|---|---|---|
+| Synthetic pore samples (H-451 and ET-10) | `pore_generator/`, `pore_stats/` | Done |
+| SEM image to mesh | `sem2msh/` | Done |
+| Phase-field fracture in MOOSE (OSU HPC) | `validation/`, `scripts/` | Validated against Chakraborty et al. (2016) |
+| Export to particle trajectories | `validation/export/` | Done |
+| Particle model (3DPWM) | `modeling/3dpwm/` | Trains on exported simulations |
+| Real SEM videos to point tracks | `modeling/data-preprocessing/` | In progress |
 
-This project asks whether a **neural physics simulator** can learn these dynamics instead. The model would be a particle-based network that looks at a material's current state and recent deformation, then predicts how it will deform next. We train it on phase-field fracture simulations of porous nuclear graphite and check it against Dr. Chen's SEM tests of ET-10 graphite. The long-term motivation is a digital twin that predicts how damage evolves in components such as those in nuclear reactors.
-
-## How the pipeline fits together
-
-```text
-pore layouts / SEM images ──► 2D mesh ──► phase-field fracture ──► particle ──► neural ──► predicted
-  (synthetic or real)         (Gmsh)      simulation (MOOSE)       trajectories  simulator   deformation
-```
-
-| Stage | What it does | Status |
-| --- | --- | --- |
-| Geometry and meshing | Builds 2D graphite specimens from synthetic pore layouts or from SEM images, and meshes them with Gmsh | In progress |
-| Simulation | Runs the phase-field fracture model of Chakraborty et al. (2016) in MOOSE on the OSU HPC (`scripts/moose_container.sbatch`) | Running on the HPC; benchmark validation in progress |
-| Export | Converts the simulated displacements into particle trajectories the model can read | Planned (see `docs/rfcs/`) |
-| Model | Adapts Dr. Kim's particle dynamics model to predict 2D deformation 10 load steps ahead | Baseline runs on the HPC (`modeling/HPC_setup.md`); adaptation in progress |
-| Evaluation | Compares predictions with simple extrapolation baselines and with real SEM tests | Planned |
-
-[docs/requirements.md](docs/requirements.md) has the goals and success metric. [docs/design.md](docs/design.md) has the design. [docs/risks.md](docs/risks.md) has the known risks.
+Requirements: [docs/requirements.md](docs/requirements.md). Design: [docs/design.md](docs/design.md). Risks: [docs/risks.md](docs/risks.md).
 
 ## Quickstart
 
-This sets up a local environment and runs the test suite that CI runs. The simulation and model stages need an OSU HPC account (see below). You need Git and Python 3.12 or newer. On Linux, Gmsh also needs `libGLU` (on Ubuntu: `sudo apt-get install libglu1-mesa`).
+You need Git and Python 3.12 or newer. On Linux, Gmsh also needs `libGLU` (Ubuntu: `sudo apt-get install libglu1-mesa`).
 
 ```bash
 git clone https://github.com/MikeyGwinn/Learning-Physics-Simulators-for-Predictive-Modeling-of-Material-Deformation.git
@@ -40,84 +30,41 @@ python -m pip install -r pore_generator/requirements-mesh.txt
 python -m unittest discover -s pore_generator/tests -v
 ```
 
-All tests should pass.
+All tests should pass. Then generate and mesh one sample:
 
-## SEM2msh
-
-`sem2msh` converts a single grayscale SEM image into a calibrated 2D Gmsh
-triangle mesh. It does not run physics or require the PhaseFieldTest GUI.
-
-Install with `python -m pip install .` in a Python 3.10+ environment with the
-system libraries required by Gmsh. Import the API from `sem2msh`:
-
-```python
-from sem2msh import SEMImage, SegmentationOptions, MeshingOptions
-
-image = SEMImage("micrograph.tif", pixel_size_nm=10)
-result = image.run(
-    segmentation=SegmentationOptions(
-        threshold=0.45,
-        crop=(1400, 900, 384, 384),  # optional: left, top, width, height
-        min_solid_pixels=16,
-        fill_holes_pixels=8,
-        component="all",
-    ),
-    tolerance_px=0.5,
-    meshing=MeshingOptions(
-        boundary_size_nm=30,
-        interior_size_nm=80,
-        refinement_distance_nm=100,
-    ),
-)
-result.save_msh("specimen.msh")
-
-print(result.points.shape, result.triangles.shape, result.quality)
+```bash
+python -m pore_generator generate --seed 0 --config pore_generator/examples/datasetv0_config.json --output pore_generator/results/seed-0
+python -m pore_generator mesh --sample pore_generator/results/seed-0 --format perforated
 ```
 
-For inspection between stages, call `image.load()`, `image.segment(...)`,
-`image.create_geometry(...)`, and `image.generate_mesh(...)` separately.
-`image.image` is the original integer array; `image.mask` is the cropped solid
-mask; `image.geometry` contains ROI-local Shapely polygons. The result has
-`mask`, `contours`, `points`, `triangles`, `parameters`, `quality`, and `metadata`.
-The arrays use zero-based triangle indices. Calling an earlier stage clears its
-later results.
+`pore_generator/results/seed-0/` now holds the sample (`sample.json`, `pores.csv`, `effective_porosity.csv`, `preview.svg`) and its mesh.
 
-Only single-channel 8- and 16-bit images are accepted. Intensities are divided
-by the original dtype maximum before thresholding; values **below** the
-threshold are void. Crop coordinates use the top-left image origin. Contours
-use local crop pixel coordinates with Y upwards; mesh points use millimeters
-with the lower-left crop corner at (0, 0). Pixel size is required and assumed
-equal on both axes. The Gmsh output contains physical surface group 1.
+To run the other test suites, as CI does:
 
-For images whose overall brightness varies, set
-`SegmentationOptions(threshold_percentile=30)` to choose the cutoff separately
-from each cropped image's raw intensity distribution. This selects approximately
-the brightest 70% of pixels as solid before cleanup; the fixed `threshold`
-value is ignored in this mode. The actual normalized and raw cutoffs are saved
-in `result.metadata["threshold"]` and `result.metadata["threshold_raw"]`.
-Percentiles assume a similar solid fraction across images, so inspect masks
-before treating the resulting geometry as a material measurement.
-
-Run the focused tests with `python -m unittest discover -s tests -v`.
-
-For the distributed Skärberg image conversion benchmark, see
-[benchmark/README.md](benchmark/README.md).
+```bash
+python -m pip install -r pore_stats/requirements.txt
+python -m unittest discover -s pore_stats/tests -v
+python -m pip install .
+python -m unittest discover -s tests -v
+```
 
 ## Running on the OSU HPC
 
-- **MOOSE simulations:** `sbatch scripts/moose_container.sbatch path/to/input.i` runs an input file inside INL's MOOSE container. The setup log is in `logs/`.
-- **Model training:** follow [modeling/HPC_setup.md](modeling/HPC_setup.md) to set up and train Dr. Kim's particle dynamics model on a GPU node.
+- **One simulation run** (pore sample → MOOSE → exported frames): [validation/RUNBOOK.md](validation/RUNBOOK.md)
+- **Training the model**: [docs/Using the 3DPWM model.md](docs/Using%20the%203DPWM%20model.md)
 
 ## Repository layout
 
 | Path | Contents |
-| --- | --- |
-| `docs/` | Requirements, design, risk register, and RFCs for past decisions (`docs/rfcs/`) |
+|---|---|
+| `pore_generator/` | Synthetic pore samples, Gmsh export, batch generation |
+| `pore_stats/` | ET-10 pore statistics and checks of generated samples |
+| `sem2msh/`, `benchmark/`, `tests/` | SEM image to mesh ([sem2msh/README.md](sem2msh/README.md)), its HPC benchmark, and its tests |
+| `validation/` | MOOSE inputs, validation against the paper, and the exporter |
 | `scripts/` | HPC job scripts |
-| `logs/` | HPC setup logs |
-| `modeling/` | Model setup guides |
-| `.github/workflows/` | CI |
+| `modeling/` | The particle model (`3dpwm/`), the original baseline (`gs-particle-dynamics/`), and real-data preprocessing |
+| `docs/` | Requirements, design, risks, and RFCs (`docs/rfcs/`) |
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. AI coding agents should read [AGENTS.md](AGENTS.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md). AI coding agents should read [AGENTS.md](AGENTS.md).

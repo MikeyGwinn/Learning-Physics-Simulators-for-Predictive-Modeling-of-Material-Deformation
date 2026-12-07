@@ -19,16 +19,18 @@ This is a research capstone (CS 461, Oregon State University) supervised by Dr. 
 
 ## Components
 
-Each component has its own README with its setup and test commands. Use those commands; don't invent new ones. If a path below is missing at your commit, that component hasn't been merged yet. Ask instead of recreating it.
+Each component has its own README or guide with its setup and test commands. Use those commands; don't invent new ones. `docs/design.md` shows how the components connect.
 
 | Component | Path | Test command (from the repo root) |
 | --- | --- | --- |
 | Synthetic pore generator and Gmsh meshing | `pore_generator/` | `python -m unittest discover -s pore_generator/tests -v` |
+| ET-10 pore statistics | `pore_stats/` | `python -m unittest discover -s pore_stats/tests -v` (after `pip install -r pore_stats/requirements.txt`) |
 | SEM image to Gmsh mesh (`sem2msh`) | `sem2msh/`, `benchmark/` | `python -m unittest discover -s tests -v` (after `python -m pip install .`) |
-| MOOSE on the OSU HPC (Apptainer container) | `scripts/moose_container.sbatch`, `logs/` | none (runs on the HPC only) |
-| Particle dynamics model (adapted from Dr. Kim's code) | not in this repo yet | none yet |
+| MOOSE simulation, validation and exporter | `validation/`, `scripts/` | none (runs on the HPC only; see `validation/RUNBOOK.md`) |
+| Particle model (3DPWM, adapted from Dr. Kim's code) | `modeling/3dpwm/` | none (GPU node only; see `docs/Using the 3DPWM model.md`) |
+| Real SEM video preprocessing (AllTracker) | `modeling/data-preprocessing/` | none yet |
 
-Python 3.10+ is required (3.12+ for `pore_generator`). Gmsh is pinned in `pore_generator/requirements-mesh.txt`. There is no shared environment file, linter, or formatter yet. Match the style of the code around you and don't add tooling in an unrelated PR.
+CI (`.github/workflows/ci.yml`) runs the three test commands above on every pull request. Python 3.12+ for `pore_generator` and `pore_stats`, 3.10+ for `sem2msh`, 3.11 for the model. There is no linter or formatter yet. Match the style of the code around you and don't add tooling in an unrelated PR.
 
 ## Scientific guardrails
 
