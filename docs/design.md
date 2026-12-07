@@ -6,86 +6,146 @@ This project aims to adapt an existing particle-based dynamics model to predict 
 
 This document records the team's current understanding of the baseline and identifies the decisions required for the adaptation. It intentionally distinguishes reported baseline behavior from proposed work and unresolved questions. The repository does not yet contain an implementation or experimental results that validate this design.
 
-## Expected Data Format
+## Data Format
 
-### Gaussian Representation
-
-The baseline represents a scene as a set of 3D Gaussians. Each Gaussian may contain the following attributes:
-
-| Attribute | Symbolic shape per frame | Role |
-| --- | --- | --- | 
-| Center or position | `[N, D]` | Used and predicted by the dynamics model | 
-| Rotation | `[N, R]` | Used and predicted by the dynamics model 
-| Scale | `[N, D]` or upstream-specific | Used by Gaussian reconstruction or rendering | 
-| Color | `[N, C]` or upstream-specific | Used by Gaussian reconstruction or rendering |
-| Opacity | `[N, 1]` or upstream-specific | Used by Gaussian reconstruction or rendering |
-
-Here, `N` is the number of particles in a frame, `D` is the spatial dimension, `R` depends on the selected rotation representation, and `C` depends on the color representation.
-
-A separate Gaussian Splatting algorithm can be used to produce these Gaussians. However, because the dynamics model only uses and predicts the center and rotation of each Gaussian, a 3D point cloud containing those attributes is sufficient for our purposes.
-
-Object IDs assigning each Gaussian to separate objects are decided during preprocessing (not exactly, but its sufficient to think of it this way). Again, this in unnecessary for our purposes, as we want to predict deformation over a single material.
-
-### Directory Layout
-
-The Gaussian parameters for each frame should be stored in a file named `params_coarse.npz` at the following path:
+This is the expected directory format for the dataset, where the names in angle brackets correspond to the key in `config.yaml`:
 
 ```text
-<scenario>/<split>/scene_XXXXX/gs/<frame>/params_coarse.npz
+<data_dir>/
+└── <scenario>/
+    ├── train/
+    │   └── scene_name_1/
+    │       ├── 0/
+    │       │   └── params_coarse.npz
+    │       ├── 1/
+    │       │   └── params_coarse.npz
+    │       └── 2/
+    │           └── params_coarse.npz
+    └── test/
+        └── scene_name_2/
+            └── …
 ```
 
-The exact arrays stored in `params_coarse.npz` still need to be documented.
+Note `scene_name` can be anything, but the files inside should have the folders `0`, `1`, `2`, ..., and the `.npz` files specifically named `params_coarse.npz`. Both `train/` and `test/` should have at least one scene.
+
+Each `params_coarse.npz` file only needs `means3D`, which is basically the point cloud for each frame. It can either have the shape of `(1, N, 2)` or `(1, N, 3)` with the z-coordinate being 0. `N` is the number of points in the point cloud. Its type should be `float32`
 
 ## Training Flow
 
-Three input frames are processed at a time: `t-2`, `t-1`, and `t`. For each particle it derives two motion states: 
+The loader samples `rollout_num + 1` consecutive point-cloud frames and computes each point's displacement between adjacent frames:
 
 ```text
-delta_x_previous = x[t-1] - x[t-2]
-delta_x_current  = x[t]   - x[t-1]
+delta_x[t] = x[t] - x[t-1]
 ```
 
-If each frame corresponds to a time step, these can be considered the velocities per frame. The current model also uses the two most recent heights alongside the velocities, but those values are unnecessary for our purposes and are planned for removal.
+At each step, Point Transformer V3 (PTV3) receives the current point positions and the two most recent displacements. The 2D point cloud and displacements are embedded in 3D with `z = 0`. Action conditioning is currently disabled.
 
-Interleaved Object PointConv and Relational PointConv layers is used to model interactions among the Gaussians. Object PointConv models interactions over points belonging to the same object, while Relational PointConv models interactions between a point from one object and nearby points from other objects. At the final layer, the Gaussians' next displacement (or velocity) is predicted.
+PTV3 encodes and decodes the point cloud, then a per-point multilayer perceptron predicts the next displacement in `x` and `y`. The predicted displacement is added to the current position and fed back into the model for the next rollout step. Training sums the Huber loss between predicted and ground-truth displacements across the rollout and updates the model with AdamW.
 
 A diagram summarizing the training flow is given below:
 
 ```text
-Processed videos and Gaussian particles
+Point-cloud frame sequence
         |
         v
-Sample a scene and starting frame
+Sample rollout_num + 1 consecutive frames
         |
         v
-Construct two velocity states from three physical frames
+Compute displacements between adjacent frames
         |
         v
-Build a multiresolution KNN point-cloud hierarchy
+Pack current positions and two most recent displacements
         |
         v
-Interaction PointConv backbone
+PTV3 encoder-decoder
         |
         v
-Per-point MLP predicts proposed motion
+Per-point MLP predicts the next x-y displacement
         |
         v
-Fit one rigid transform per object
+Add the displacement to the current position
         |
         v
-Roll forward for three predicted frames
+Roll forward autoregressively
         |
         v
-Position loss and differentiable rendering loss
+Huber loss on predicted displacements
         |
         v
 Backpropagation with AdamW
 ```
 
+## Doing a training run on the HPC servers
+
+1. Run the following to activate the virtual environment:
+
+   ```bash
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   - To be changed to Conda environment possibly.
+
+2. To download all the required packages, run:
+
+   ```bash
+   pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
+   pip install -r requirements.txt
+   ```
+
+   - This took 12G storage, so make sure you have enough space.
+
+3. Request a newer GPU node (`el9` in the `dgxh` partition) using the command:
+
+   ```bash
+   srun -p dgxh --constraint=el9 --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=01:00:00 --pty bash
+   ```
+
+   - Use `--constraint='el9&vram80g'` if you need more memory.
+
+4. Train the model using:
+
+   ```bash
+   WANDB_MODE=disabled OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+   python -u -m tools.train --config_path configs/config.yaml
+   ```
+
+## Metrics
+
+After the training run finishes, you'll find a file called `metrics.jsonl` inside the directory `<output_dir/deformation/>`. This stores 6 keys:
+
+| Field | Meaning | 
+| --- | --- | 
+| `epoch` | The epoch number on which these metrics were collected. | 
+| `dynamics loss` | Average (Huber) training loss across batches. | 
+| `training seconds` | Seconds spent training in this epoch. |
+| `samples_per_second` | Training dataset samples processed per second. |
+| `peak_gpu_gib` | Maximum GPU memory occupied by PyTorch tensors over the epoch in GiB.  |
+| `max_gradient_norm` | The largest gradient norm observed among the epoch's batches |
+| `position_mae` | Mean absolute error in `x` and `y` when evaluated on the test scenes.|
+| `trajectories` | Number of valid scenes in the test folder. |
+
+## Viewing the recordings comparing predicted and ground truth point clouds:
+
+3DPWM uses RerunSDK for logging and visualizing the point cloud data. In `<output_dir>/epoch_<epoch_num>/` is a file called `test_<trajectory>.rrd`, which stores a recording comparing predicted and ground truth point clouds. To view this recording, follow the steps below:
+
+1. Since you can't view the Rerun's webpage on the HPC server, use port fowarding to allow your local browser to reach stuff on the HPC server:
+   ```
+   ssh -L 9090:localhost:9090 -L 9876:localhost:9876 <ONID>@submit.hpc.engr.oregonstate.edu
+   ```
+
+2. Run `source .venv/bin/activate` to activate the virtual environment.
+
+3. Once you're on the HPC server, run this command to start Rerun:
+   ```
+   rerun --web-viewer /<output_dir>/epoch_<epoch_num>/test_<trajectory>.rrd
+   ```
+
+4. Open the provided URL.
+
 ## Open Questions
 
 - How should load conditioning be implemented in the model?
-- The model currently expects 3D point clouds. How should it be adapted to train on 2D point clouds?
-- What should the model output: a particle's position or its velocity relative to the previous position?
 - How should the model be changed so that each frame is based on changes in force rather than elapsed time?
 - In the simulated data, damage is represented by a value from `0` to `1`. How should the model represent this damage?
+- Changes in displacement for the simulated data is very small. How should these values be normalized to account for this?
