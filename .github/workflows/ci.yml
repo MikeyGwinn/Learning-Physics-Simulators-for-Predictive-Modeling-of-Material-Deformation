@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  pore-generator:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,3 +17,24 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxcursor1 libxinerama1 libxft2
       - run: pip install -r pore_generator/requirements-mesh.txt
       - run: python -m unittest discover -s pore_generator/tests -v
+
+  pore-stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r pore_stats/requirements.txt
+      - run: python -m unittest discover -s pore_stats/tests -v
+
+  sem2msh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxcursor1 libxinerama1 libxft2
+      - run: pip install .
+      - run: python -m unittest discover -s tests -v
