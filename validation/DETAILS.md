@@ -158,8 +158,35 @@ pore layouts (about +/-11%) is larger than the remaining difference from the pap
 On a mesh of size h the AT2 model behaves as if g_c were about g_c (1 + h/2l); this explains most of the SENT
 offset at h = l/2, but changes the RVE peak by only a few percent between 8 and 4 um.
 
+## Final validation results (Nov 16 - Dec 1, 2026)
+
+| Check | Paper | Ours | Note |
+|---|---|---|---|
+| SENT peak, 3 meshes (h = l/2, l/4, l/8) | 0.700 GPa | 0.824 / 0.801 / 0.787 GPa | extrapolated to h -> 0: 0.753 GPa (+7.5%), the known AT2 mesh effect; the two finest meshes differ by 1.7% |
+| SENT initial slope | 139.3 GPa | 139.0 GPa | -0.2% |
+| RVE peak, 8 um, 11 pore layouts | 10.71 MPa (one RVE) | 10.94 +/- 1.36 MPa | +2.2%; range 9.32 (seed 13) to 13.98 (seed 5) |
+| RVE 8 um vs 4 um, seeds 1-3 | | 12.18 / 9.97 / 9.52 vs 11.78 / 9.80 / 9.62 MPa | +3.4% / +1.7% / -1.0%; 8 um takes 45-80 min on 12 cores, 4 um over 12 h, so the dataset uses 8 um |
+| Repeatability, seed 1 at 8 um | | 12.18 MPa twice (Nov 16, Nov 28) | identical |
+
+Per-seed peaks at 8 um (MPa): 1: 12.18, 2: 9.97, 3: 9.52, 4: 11.08, 5: 13.98, 6: 11.39, 8: 10.54, 11: 11.81,
+12: 10.49, 13: 9.32, 14: 10.10. Seeds 7, 9 and 10 failed in the pore generator (a large pore could not be placed
+at 4 um clearance) and were skipped, not retried with other settings. The method was presented to and approved
+by Dr. Chen on Nov 20.
+
+### Energy outputs (tested; added to the inputs with the dataset runner)
+
+Elastic energy (integral of 0.5 sigma:eps with the damaged stress) and fracture energy (integral of
+g_c (c^2/2l + l/2 |grad c|^2)), both per um of thickness in MPa um^2, logged every step for the energy
+"fingerprints" Dr. Chen asked for. They only read the solution. Check on seed 1 at 8 um (Dec 1):
+
+| Check | Result |
+|---|---|
+| Peak with vs without the energy outputs | 12.18 vs 12.18 MPa (-0.014%) |
+| Before damage: elastic energy / work done by the top boundary | 0.993 |
+| End of run: (elastic + fracture energy) / work done | 0.781; the rest is dissipated by the viscous damage law and the history-variable irreversibility, which neither output counts |
+| Crack length estimate (fracture energy / g_c) | about 1100 um across a 1000 um sample |
+
 ## Next
 
-- Finish the SENT mesh study (h = l/4, l/8 with a direct solver).
+- ET-10 dataset (dataset-v2 pores, `rve/rve_et10.i` from PR #48) with the energy outputs: 20-run pilot, then about 1000 runs.
 - Same RVE with pores as holes, meshed by SEMtoMesh, against pores as soft regions (RFC check 3, multi-pore).
-- Real ET-10 microstructures: SEM image -> SEMtoMesh -> MOOSE -> dataset (lps-npz-v1).
